@@ -2,7 +2,7 @@
    - App shell files: cache-first (the build stamps the version in, so every release gets a new cache)
    - data/*.json: network-first (latest questions when online, the cached copy when offline)
    - images, fonts: stale-while-revalidate */
-const VERSION = '1cd61f9e5f';
+const VERSION = 'd313820117';
 const SHELL = `shell-${VERSION}`;
 const DATA = 'data-v1';
 const RUNTIME = 'runtime-v1';

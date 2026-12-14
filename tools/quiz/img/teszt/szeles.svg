@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 200" width="1600" height="200">
+  <!-- test image: very wide, must scale down to the column -->
+  <rect width="1600" height="200" rx="16" fill="#E1EAF3"/>
+  <text x="800" y="120" font-family="Georgia, serif" font-size="64" text-anchor="middle" fill="#1F4E79">1600 × 200 px széles teszt kép</text>
+</svg>

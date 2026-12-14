@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160">
+  <!-- test image: circle -->
+  <rect width="160" height="160" rx="12" fill="#F7F8FA"/>
+  <circle cx="80" cy="80" r="52" fill="#1F4E79"/>
+</svg>
