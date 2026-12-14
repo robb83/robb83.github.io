@@ -1,7 +1,7 @@
 {
-  "version": "1cd61f9e5f",
-  "generated": "2026-12-14T15:04:47.003Z",
-  "build": "production",
+  "version": "d313820117",
+  "generated": "2026-12-14T15:35:34.851Z",
+  "build": "development",
   "categories": [
     {
       "id": "tortenelem",
@@ -881,6 +881,87 @@
       "aiCount": 130
     },
     {
+      "id": "programming-general-algorithms",
+      "name": "Algorithms and data structures",
+      "description": "General algorithms – complexity, sorting, searching, data structures, graphs, dynamic programming, greedy methods, hashing, randomness, numeric pitfalls and game development algorithms.",
+      "lang": "en",
+      "file": "programming-general-algorithms.json",
+      "count": 33,
+      "tags": [
+        {
+          "name": "interview",
+          "count": 33
+        },
+        {
+          "name": "performance",
+          "count": 5
+        },
+        {
+          "name": "common mistake",
+          "count": 7
+        },
+        {
+          "name": "game development",
+          "count": 5
+        },
+        {
+          "name": "output",
+          "count": 1
+        },
+        {
+          "name": "best practice",
+          "count": 1
+        }
+      ],
+      "subcategories": [
+        {
+          "name": "Complexity",
+          "count": 3
+        },
+        {
+          "name": "Searching",
+          "count": 2
+        },
+        {
+          "name": "Sorting",
+          "count": 3
+        },
+        {
+          "name": "Data structures",
+          "count": 7
+        },
+        {
+          "name": "Graphs",
+          "count": 5
+        },
+        {
+          "name": "Dynamic programming",
+          "count": 1
+        },
+        {
+          "name": "Greedy algorithms",
+          "count": 1
+        },
+        {
+          "name": "Techniques",
+          "count": 3
+        },
+        {
+          "name": "Randomness",
+          "count": 2
+        },
+        {
+          "name": "Numerics",
+          "count": 2
+        },
+        {
+          "name": "Game development",
+          "count": 4
+        }
+      ],
+      "aiCount": 33
+    },
+    {
       "id": "matematika",
       "name": "Matematika",
       "description": "Alapműveletek, törtek, százalékszámítás, egyenletek és geometria általános iskolai szinten.",
@@ -964,6 +1045,797 @@
         }
       ],
       "aiCount": 113
+    },
+    {
+      "id": "programming-best-practice",
+      "name": "Software engineering best practices",
+      "description": "Programming paradigms, design principles (KISS, DRY, YAGNI, SOLID), design and architectural patterns, data-oriented and data-driven techniques, code quality, testing, version control, and the main processes of software development from requirements and planning to delivery.",
+      "lang": "en",
+      "file": "programming-best-practice.json",
+      "count": 75,
+      "tags": [
+        {
+          "name": "interview",
+          "count": 71
+        },
+        {
+          "name": "best practice",
+          "count": 27
+        },
+        {
+          "name": "common mistake",
+          "count": 11
+        },
+        {
+          "name": "SOLID",
+          "count": 6
+        },
+        {
+          "name": "GoF",
+          "count": 9
+        },
+        {
+          "name": "performance",
+          "count": 4
+        },
+        {
+          "name": "security",
+          "count": 1
+        },
+        {
+          "name": "output",
+          "count": 1
+        },
+        {
+          "name": "Agile",
+          "count": 5
+        },
+        {
+          "name": "Scrum",
+          "count": 1
+        }
+      ],
+      "subcategories": [
+        {
+          "name": "Paradigms",
+          "count": 5
+        },
+        {
+          "name": "Principles",
+          "count": 7
+        },
+        {
+          "name": "SOLID",
+          "count": 6
+        },
+        {
+          "name": "Design patterns",
+          "count": 10
+        },
+        {
+          "name": "Architecture",
+          "count": 6
+        },
+        {
+          "name": "Data-oriented design",
+          "count": 3
+        },
+        {
+          "name": "Data-driven techniques",
+          "count": 3
+        },
+        {
+          "name": "Code quality",
+          "count": 10
+        },
+        {
+          "name": "Testing",
+          "count": 5
+        },
+        {
+          "name": "Version control and delivery",
+          "count": 4
+        },
+        {
+          "name": "Requirements and planning",
+          "count": 6
+        },
+        {
+          "name": "Development processes",
+          "count": 6
+        },
+        {
+          "name": "Organization",
+          "count": 4
+        }
+      ],
+      "aiCount": 75
+    },
+    {
+      "id": "library-sdl3",
+      "name": "SDL3",
+      "description": "Simple DirectMedia Layer 3 – initialization, windows, events, the 2D renderer, text with SDL_ttf, audio generation, OpenGL and GPU, timing, the main-callbacks model and migrating from SDL2.",
+      "lang": "en",
+      "file": "library-sdl3.json",
+      "count": 52,
+      "tags": [
+        {
+          "name": "interview",
+          "count": 28
+        },
+        {
+          "name": "SDL 3.2",
+          "count": 16
+        },
+        {
+          "name": "common mistake",
+          "count": 14
+        },
+        {
+          "name": "SDL2",
+          "count": 7
+        },
+        {
+          "name": "best practice",
+          "count": 17
+        },
+        {
+          "name": "performance",
+          "count": 8
+        },
+        {
+          "name": "SDL_ttf 3",
+          "count": 10
+        },
+        {
+          "name": "security",
+          "count": 1
+        }
+      ],
+      "subcategories": [
+        {
+          "name": "Basics",
+          "count": 6
+        },
+        {
+          "name": "Windows",
+          "count": 2
+        },
+        {
+          "name": "Events",
+          "count": 4
+        },
+        {
+          "name": "Rendering",
+          "count": 10
+        },
+        {
+          "name": "Timing",
+          "count": 3
+        },
+        {
+          "name": "Application model",
+          "count": 2
+        },
+        {
+          "name": "Threads",
+          "count": 1
+        },
+        {
+          "name": "OpenGL and GPU",
+          "count": 2
+        },
+        {
+          "name": "Input",
+          "count": 1
+        },
+        {
+          "name": "Audio",
+          "count": 11
+        },
+        {
+          "name": "Text (SDL_ttf)",
+          "count": 10
+        }
+      ],
+      "aiCount": 52
+    },
+    {
+      "id": "library-jolt",
+      "name": "Jolt Physics",
+      "description": "The Jolt Physics C++ engine – setup, layers, bodies and shapes, stepping the simulation, multithreading, queries, characters, constraints and common pitfalls.",
+      "lang": "en",
+      "file": "library-jolt.json",
+      "count": 23,
+      "tags": [
+        {
+          "name": "interview",
+          "count": 19
+        },
+        {
+          "name": "common mistake",
+          "count": 6
+        },
+        {
+          "name": "best practice",
+          "count": 5
+        },
+        {
+          "name": "performance",
+          "count": 4
+        }
+      ],
+      "subcategories": [
+        {
+          "name": "Basics",
+          "count": 2
+        },
+        {
+          "name": "Setup",
+          "count": 2
+        },
+        {
+          "name": "Layers",
+          "count": 1
+        },
+        {
+          "name": "Bodies",
+          "count": 4
+        },
+        {
+          "name": "Shapes",
+          "count": 3
+        },
+        {
+          "name": "Simulation",
+          "count": 6
+        },
+        {
+          "name": "Contacts and queries",
+          "count": 3
+        },
+        {
+          "name": "Characters",
+          "count": 1
+        },
+        {
+          "name": "Constraints",
+          "count": 1
+        }
+      ],
+      "aiCount": 23
+    },
+    {
+      "id": "library-box2d",
+      "name": "Box2D",
+      "description": "The Box2D 2D physics engine – the v3 C API, world, bodies and shapes, units, sub-stepping, events, joints and common pitfalls.",
+      "lang": "en",
+      "file": "library-box2d.json",
+      "count": 20,
+      "tags": [
+        {
+          "name": "interview",
+          "count": 15
+        },
+        {
+          "name": "Box2D v3",
+          "count": 7
+        },
+        {
+          "name": "common mistake",
+          "count": 5
+        },
+        {
+          "name": "best practice",
+          "count": 3
+        },
+        {
+          "name": "Box2D v2",
+          "count": 3
+        },
+        {
+          "name": "performance",
+          "count": 3
+        }
+      ],
+      "subcategories": [
+        {
+          "name": "Basics",
+          "count": 4
+        },
+        {
+          "name": "API",
+          "count": 2
+        },
+        {
+          "name": "Units",
+          "count": 1
+        },
+        {
+          "name": "Simulation",
+          "count": 5
+        },
+        {
+          "name": "Bodies",
+          "count": 2
+        },
+        {
+          "name": "Shapes",
+          "count": 3
+        },
+        {
+          "name": "Events",
+          "count": 2
+        },
+        {
+          "name": "Joints",
+          "count": 1
+        }
+      ],
+      "aiCount": 20
+    },
+    {
+      "id": "library-imgui",
+      "name": "Dear ImGui",
+      "description": "The Dear ImGui immediate mode GUI library – concepts, the frame lifecycle, IDs, Begin/End rules, widgets, input capture, backends, docking and common pitfalls.",
+      "lang": "en",
+      "file": "library-imgui.json",
+      "count": 21,
+      "tags": [
+        {
+          "name": "interview",
+          "count": 15
+        },
+        {
+          "name": "best practice",
+          "count": 4
+        },
+        {
+          "name": "common mistake",
+          "count": 8
+        },
+        {
+          "name": "security",
+          "count": 1
+        },
+        {
+          "name": "performance",
+          "count": 1
+        }
+      ],
+      "subcategories": [
+        {
+          "name": "Concepts",
+          "count": 4
+        },
+        {
+          "name": "Frame lifecycle",
+          "count": 2
+        },
+        {
+          "name": "IDs",
+          "count": 2
+        },
+        {
+          "name": "Windows and widgets",
+          "count": 5
+        },
+        {
+          "name": "Input",
+          "count": 1
+        },
+        {
+          "name": "Rendering",
+          "count": 3
+        },
+        {
+          "name": "Features",
+          "count": 4
+        }
+      ],
+      "aiCount": 21
+    },
+    {
+      "id": "library-libc",
+      "name": "libc (C standard library)",
+      "description": "The C standard library and its implementations – glibc, musl, the Windows CRT; stdio buffering, memory and string functions, thread safety, locale, signals, startup and linking.",
+      "lang": "en",
+      "file": "library-libc.json",
+      "count": 22,
+      "tags": [
+        {
+          "name": "interview",
+          "count": 17
+        },
+        {
+          "name": "glibc",
+          "count": 2
+        },
+        {
+          "name": "common mistake",
+          "count": 11
+        },
+        {
+          "name": "musl",
+          "count": 1
+        },
+        {
+          "name": "output",
+          "count": 2
+        },
+        {
+          "name": "POSIX",
+          "count": 5
+        },
+        {
+          "name": "C11",
+          "count": 4
+        },
+        {
+          "name": "C99",
+          "count": 2
+        },
+        {
+          "name": "security",
+          "count": 5
+        },
+        {
+          "name": "CWE-401",
+          "count": 1
+        },
+        {
+          "name": "CWE-170",
+          "count": 1
+        },
+        {
+          "name": "Windows",
+          "count": 2
+        },
+        {
+          "name": "CWE-479",
+          "count": 1
+        },
+        {
+          "name": "performance",
+          "count": 1
+        },
+        {
+          "name": "CWE-14",
+          "count": 1
+        },
+        {
+          "name": "C23",
+          "count": 1
+        }
+      ],
+      "subcategories": [
+        {
+          "name": "Implementations",
+          "count": 5
+        },
+        {
+          "name": "stdio",
+          "count": 4
+        },
+        {
+          "name": "Process",
+          "count": 2
+        },
+        {
+          "name": "Thread safety",
+          "count": 2
+        },
+        {
+          "name": "Memory and strings",
+          "count": 6
+        },
+        {
+          "name": "Locale",
+          "count": 1
+        },
+        {
+          "name": "Signals",
+          "count": 1
+        },
+        {
+          "name": "Linking",
+          "count": 1
+        }
+      ],
+      "aiCount": 22
+    },
+    {
+      "id": "library-win32",
+      "name": "Win32 API",
+      "description": "The Windows API – entry points, window classes, the message loop and window procedure, painting, Unicode, error handling, handles, threads and synchronization, DLLs, DPI and security pitfalls.",
+      "lang": "en",
+      "file": "library-win32.json",
+      "count": 21,
+      "tags": [
+        {
+          "name": "interview",
+          "count": 17
+        },
+        {
+          "name": "common mistake",
+          "count": 11
+        },
+        {
+          "name": "performance",
+          "count": 2
+        },
+        {
+          "name": "best practice",
+          "count": 4
+        },
+        {
+          "name": "CWE-772",
+          "count": 1
+        },
+        {
+          "name": "security",
+          "count": 2
+        },
+        {
+          "name": "CWE-427",
+          "count": 1
+        },
+        {
+          "name": "CWE-428",
+          "count": 1
+        },
+        {
+          "name": "Windows 10",
+          "count": 2
+        }
+      ],
+      "subcategories": [
+        {
+          "name": "Windows and messages",
+          "count": 8
+        },
+        {
+          "name": "Unicode",
+          "count": 1
+        },
+        {
+          "name": "Error handling",
+          "count": 1
+        },
+        {
+          "name": "Handles",
+          "count": 2
+        },
+        {
+          "name": "Threads and synchronization",
+          "count": 3
+        },
+        {
+          "name": "DLLs",
+          "count": 1
+        },
+        {
+          "name": "Processes",
+          "count": 1
+        },
+        {
+          "name": "COM and HRESULT",
+          "count": 1
+        },
+        {
+          "name": "DPI",
+          "count": 1
+        },
+        {
+          "name": "Files",
+          "count": 1
+        },
+        {
+          "name": "Entry point",
+          "count": 1
+        }
+      ],
+      "aiCount": 21
+    },
+    {
+      "id": "library-opengl",
+      "name": "OpenGL",
+      "description": "Modern OpenGL – contexts and function loading, the core profile, buffers and vertex arrays, shaders and uniforms, textures, depth and blending, debugging, performance and common \"black screen\" mistakes.",
+      "lang": "en",
+      "file": "library-opengl.json",
+      "count": 24,
+      "tags": [
+        {
+          "name": "interview",
+          "count": 18
+        },
+        {
+          "name": "common mistake",
+          "count": 14
+        },
+        {
+          "name": "OpenGL 3.3",
+          "count": 1
+        },
+        {
+          "name": "best practice",
+          "count": 3
+        },
+        {
+          "name": "GLSL",
+          "count": 1
+        },
+        {
+          "name": "OpenGL 4.3",
+          "count": 2
+        },
+        {
+          "name": "performance",
+          "count": 2
+        },
+        {
+          "name": "OpenGL 4.5",
+          "count": 1
+        }
+      ],
+      "subcategories": [
+        {
+          "name": "Basics",
+          "count": 3
+        },
+        {
+          "name": "Context and setup",
+          "count": 3
+        },
+        {
+          "name": "Buffers and vertex arrays",
+          "count": 2
+        },
+        {
+          "name": "Shaders",
+          "count": 4
+        },
+        {
+          "name": "Textures",
+          "count": 3
+        },
+        {
+          "name": "Rendering state",
+          "count": 4
+        },
+        {
+          "name": "Debugging",
+          "count": 1
+        },
+        {
+          "name": "Performance",
+          "count": 2
+        },
+        {
+          "name": "Coordinate systems",
+          "count": 2
+        }
+      ],
+      "aiCount": 24
+    },
+    {
+      "id": "library-glm",
+      "name": "GLM (OpenGL Mathematics)",
+      "description": "The GLM C++ math library – types, memory layout, transformations and their order, projection and depth conventions, quaternions, configuration macros and common pitfalls.",
+      "lang": "en",
+      "file": "library-glm.json",
+      "count": 16,
+      "tags": [
+        {
+          "name": "interview",
+          "count": 12
+        },
+        {
+          "name": "common mistake",
+          "count": 8
+        },
+        {
+          "name": "GLM 0.9.9",
+          "count": 2
+        },
+        {
+          "name": "output",
+          "count": 1
+        },
+        {
+          "name": "Vulkan",
+          "count": 1
+        },
+        {
+          "name": "best practice",
+          "count": 2
+        },
+        {
+          "name": "performance",
+          "count": 2
+        }
+      ],
+      "subcategories": [
+        {
+          "name": "Basics",
+          "count": 5
+        },
+        {
+          "name": "Transformations",
+          "count": 3
+        },
+        {
+          "name": "Memory layout",
+          "count": 1
+        },
+        {
+          "name": "Projection",
+          "count": 2
+        },
+        {
+          "name": "Vectors",
+          "count": 3
+        },
+        {
+          "name": "Quaternions",
+          "count": 2
+        }
+      ],
+      "aiCount": 16
+    },
+    {
+      "id": "teszt",
+      "name": "Teszt kérdéssor (fejlesztői)",
+      "description": "Demó kérdések a formátum és a felület minden esetének kipróbálásához. Csak fejlesztői buildben jelenik meg.",
+      "lang": "hu",
+      "dev": true,
+      "file": "teszt.json",
+      "count": 22,
+      "tags": [
+        {
+          "name": "alap",
+          "count": 5
+        },
+        {
+          "name": "többválaszos",
+          "count": 4
+        },
+        {
+          "name": "formázás",
+          "count": 6
+        },
+        {
+          "name": "kód",
+          "count": 4
+        },
+        {
+          "name": "kép",
+          "count": 3
+        },
+        {
+          "name": "évszám",
+          "count": 1
+        }
+      ],
+      "subcategories": [
+        {
+          "name": "Alapok",
+          "count": 8
+        },
+        {
+          "name": "Formázás",
+          "count": 6
+        },
+        {
+          "name": "Kód",
+          "count": 4
+        },
+        {
+          "name": "Képek",
+          "count": 3
+        }
+      ],
+      "aiCount": 1
     }
   ]
 }
