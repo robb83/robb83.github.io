@@ -1,0 +1,969 @@
+{
+  "version": "1cd61f9e5f",
+  "generated": "2026-12-14T15:04:47.003Z",
+  "build": "production",
+  "categories": [
+    {
+      "id": "tortenelem",
+      "name": "Történelem",
+      "description": "Évszámok, csaták, uralkodók és államférfiak.",
+      "lang": "hu",
+      "file": "tortenelem.json",
+      "count": 33,
+      "tags": [
+        {
+          "name": "évszám",
+          "count": 6
+        },
+        {
+          "name": "személy",
+          "count": 18
+        },
+        {
+          "name": "fogalom",
+          "count": 1
+        },
+        {
+          "name": "dátum",
+          "count": 2
+        }
+      ],
+      "subcategories": [
+        {
+          "name": "Magyar történelem fontos eseményei, személyei",
+          "count": 33
+        }
+      ],
+      "aiCount": 33
+    },
+    {
+      "id": "programming-c",
+      "name": "C programming language",
+      "description": "The C language and its standards (C89–C23), pointers, memory management, undefined behavior, security vulnerabilities, common mistakes and interview questions.",
+      "lang": "en",
+      "file": "programming-c.json",
+      "count": 171,
+      "tags": [
+        {
+          "name": "interview",
+          "count": 87
+        },
+        {
+          "name": "implementation-defined",
+          "count": 13
+        },
+        {
+          "name": "output",
+          "count": 30
+        },
+        {
+          "name": "C99",
+          "count": 17
+        },
+        {
+          "name": "common mistake",
+          "count": 44
+        },
+        {
+          "name": "UB",
+          "count": 31
+        },
+        {
+          "name": "C23",
+          "count": 15
+        },
+        {
+          "name": "C11",
+          "count": 14
+        },
+        {
+          "name": "non-standard",
+          "count": 6
+        },
+        {
+          "name": "security",
+          "count": 33
+        },
+        {
+          "name": "CWE-170",
+          "count": 2
+        },
+        {
+          "name": "CWE-562",
+          "count": 1
+        },
+        {
+          "name": "CWE-401",
+          "count": 1
+        },
+        {
+          "name": "C89",
+          "count": 5
+        },
+        {
+          "name": "CWE-415",
+          "count": 1
+        },
+        {
+          "name": "CWE-590",
+          "count": 1
+        },
+        {
+          "name": "CWE-761",
+          "count": 1
+        },
+        {
+          "name": "CWE-457",
+          "count": 1
+        },
+        {
+          "name": "CWE-476",
+          "count": 1
+        },
+        {
+          "name": "CWE-200",
+          "count": 1
+        },
+        {
+          "name": "CWE-242",
+          "count": 1
+        },
+        {
+          "name": "CWE-120",
+          "count": 1
+        },
+        {
+          "name": "CWE-338",
+          "count": 1
+        },
+        {
+          "name": "CWE-14",
+          "count": 1
+        },
+        {
+          "name": "CWE-121",
+          "count": 1
+        },
+        {
+          "name": "CWE-193",
+          "count": 1
+        },
+        {
+          "name": "CWE-134",
+          "count": 1
+        },
+        {
+          "name": "CWE-190",
+          "count": 2
+        },
+        {
+          "name": "CWE-680",
+          "count": 1
+        },
+        {
+          "name": "CWE-195",
+          "count": 1
+        },
+        {
+          "name": "CWE-416",
+          "count": 1
+        },
+        {
+          "name": "CWE-125",
+          "count": 1
+        },
+        {
+          "name": "CWE-367",
+          "count": 1
+        },
+        {
+          "name": "POSIX",
+          "count": 3
+        },
+        {
+          "name": "CWE-78",
+          "count": 1
+        },
+        {
+          "name": "CWE-467",
+          "count": 1
+        },
+        {
+          "name": "CWE-787",
+          "count": 1
+        },
+        {
+          "name": "CWE-197",
+          "count": 1
+        },
+        {
+          "name": "CWE-789",
+          "count": 1
+        },
+        {
+          "name": "CWE-479",
+          "count": 1
+        },
+        {
+          "name": "C17",
+          "count": 1
+        }
+      ],
+      "subcategories": [
+        {
+          "name": "Language basics and types",
+          "count": 18
+        },
+        {
+          "name": "Standard library",
+          "count": 18
+        },
+        {
+          "name": "Standard revisions",
+          "count": 16
+        },
+        {
+          "name": "Operators and expressions",
+          "count": 16
+        },
+        {
+          "name": "Undefined behavior",
+          "count": 12
+        },
+        {
+          "name": "Pointers and arrays",
+          "count": 20
+        },
+        {
+          "name": "Memory management",
+          "count": 11
+        },
+        {
+          "name": "Preprocessor and compilation",
+          "count": 13
+        },
+        {
+          "name": "Storage classes and qualifiers",
+          "count": 9
+        },
+        {
+          "name": "Structs and unions",
+          "count": 10
+        },
+        {
+          "name": "Security vulnerabilities",
+          "count": 20
+        },
+        {
+          "name": "Concurrency",
+          "count": 8
+        }
+      ],
+      "aiCount": 171
+    },
+    {
+      "id": "programming-csharp",
+      "name": "C# programming language",
+      "description": "C# language features from C# 1 to C# 14, .NET runtime and base class library, threads, ADO.NET, WPF/MAUI (XAML), P/Invoke, WinForms, Blazor, best practices, common mistakes, security vulnerabilities and interview questions.",
+      "lang": "en",
+      "file": "programming-csharp.json",
+      "count": 221,
+      "tags": [
+        {
+          "name": "interview",
+          "count": 132
+        },
+        {
+          "name": "common mistake",
+          "count": 65
+        },
+        {
+          "name": "output",
+          "count": 17
+        },
+        {
+          "name": "performance",
+          "count": 27
+        },
+        {
+          "name": "best practice",
+          "count": 36
+        },
+        {
+          "name": "C# 3",
+          "count": 3
+        },
+        {
+          "name": "C# 4",
+          "count": 2
+        },
+        {
+          "name": "security",
+          "count": 32
+        },
+        {
+          "name": "C# 2",
+          "count": 4
+        },
+        {
+          "name": "C# 6",
+          "count": 4
+        },
+        {
+          "name": "C# 8",
+          "count": 8
+        },
+        {
+          "name": "C# 7",
+          "count": 5
+        },
+        {
+          "name": "C# 9",
+          "count": 6
+        },
+        {
+          "name": ".NET Core 3.0",
+          "count": 8
+        },
+        {
+          "name": ".NET 5",
+          "count": 5
+        },
+        {
+          "name": "C# 11",
+          "count": 4
+        },
+        {
+          "name": ".NET 7",
+          "count": 8
+        },
+        {
+          "name": "C# 12",
+          "count": 2
+        },
+        {
+          "name": ".NET 8",
+          "count": 6
+        },
+        {
+          "name": "C# 5",
+          "count": 2
+        },
+        {
+          "name": ".NET Framework",
+          "count": 2
+        },
+        {
+          "name": ".NET Core 2.1",
+          "count": 4
+        },
+        {
+          "name": ".NET 6",
+          "count": 8
+        },
+        {
+          "name": "C# 7.2",
+          "count": 2
+        },
+        {
+          "name": "C# 10",
+          "count": 1
+        },
+        {
+          "name": "C# 14",
+          "count": 1
+        },
+        {
+          "name": ".NET 10",
+          "count": 1
+        },
+        {
+          "name": "C# 13",
+          "count": 1
+        },
+        {
+          "name": ".NET 9",
+          "count": 2
+        },
+        {
+          "name": "CWE-787",
+          "count": 1
+        },
+        {
+          "name": "ASP.NET Core",
+          "count": 7
+        },
+        {
+          "name": "CWE-89",
+          "count": 3
+        },
+        {
+          "name": "CWE-502",
+          "count": 2
+        },
+        {
+          "name": "CWE-22",
+          "count": 1
+        },
+        {
+          "name": "CWE-1333",
+          "count": 1
+        },
+        {
+          "name": "CWE-611",
+          "count": 1
+        },
+        {
+          "name": "CWE-338",
+          "count": 1
+        },
+        {
+          "name": "CWE-916",
+          "count": 1
+        },
+        {
+          "name": "CWE-328",
+          "count": 1
+        },
+        {
+          "name": "CWE-208",
+          "count": 1
+        },
+        {
+          "name": "CWE-327",
+          "count": 1
+        },
+        {
+          "name": "CWE-295",
+          "count": 1
+        },
+        {
+          "name": "CWE-798",
+          "count": 1
+        },
+        {
+          "name": "CWE-78",
+          "count": 1
+        },
+        {
+          "name": "CWE-79",
+          "count": 2
+        },
+        {
+          "name": "CWE-352",
+          "count": 1
+        },
+        {
+          "name": "CWE-601",
+          "count": 1
+        },
+        {
+          "name": "CWE-915",
+          "count": 1
+        },
+        {
+          "name": "CWE-209",
+          "count": 1
+        },
+        {
+          "name": "CWE-178",
+          "count": 1
+        },
+        {
+          "name": "CWE-190",
+          "count": 1
+        },
+        {
+          "name": "CWE-427",
+          "count": 1
+        },
+        {
+          "name": "CWE-602",
+          "count": 1
+        }
+      ],
+      "subcategories": [
+        {
+          "name": "Value and reference types",
+          "count": 9
+        },
+        {
+          "name": "Language basics and types",
+          "count": 12
+        },
+        {
+          "name": "Strings and text",
+          "count": 7
+        },
+        {
+          "name": "Nullability",
+          "count": 4
+        },
+        {
+          "name": "Object-oriented programming",
+          "count": 12
+        },
+        {
+          "name": "Collections",
+          "count": 9
+        },
+        {
+          "name": "Modern language features",
+          "count": 13
+        },
+        {
+          "name": "Generics",
+          "count": 6
+        },
+        {
+          "name": "Delegates, events and lambdas",
+          "count": 8
+        },
+        {
+          "name": "LINQ",
+          "count": 6
+        },
+        {
+          "name": "Async and concurrency",
+          "count": 15
+        },
+        {
+          "name": "Exceptions and resources",
+          "count": 6
+        },
+        {
+          "name": "Memory and garbage collection",
+          "count": 6
+        },
+        {
+          "name": "Base class library",
+          "count": 11
+        },
+        {
+          "name": "Runtime and platform",
+          "count": 5
+        },
+        {
+          "name": "Security vulnerabilities",
+          "count": 21
+        },
+        {
+          "name": "Threads",
+          "count": 11
+        },
+        {
+          "name": "ADO.NET",
+          "count": 11
+        },
+        {
+          "name": "XAML (WPF/MAUI)",
+          "count": 11
+        },
+        {
+          "name": "Interop (P/Invoke)",
+          "count": 10
+        },
+        {
+          "name": "WinForms",
+          "count": 8
+        },
+        {
+          "name": "Blazor",
+          "count": 12
+        },
+        {
+          "name": "Best practices",
+          "count": 8
+        }
+      ],
+      "aiCount": 221
+    },
+    {
+      "id": "development-ai",
+      "name": "AI for software development",
+      "description": "How large language models work and are trained, what to expect from them, prompting, CLAUDE.md / AGENTS.md / SKILL.md, agents, MCP, plugins, memory, security risks, hidden data leaks, image generation and multimodal models, building LLM applications, law and licensing, and effective use in your own projects.",
+      "lang": "en",
+      "file": "development-ai.json",
+      "count": 167,
+      "tags": [
+        {
+          "name": "interview",
+          "count": 81
+        },
+        {
+          "name": "common mistake",
+          "count": 25
+        },
+        {
+          "name": "best practice",
+          "count": 58
+        },
+        {
+          "name": "Claude Code",
+          "count": 9
+        },
+        {
+          "name": "security",
+          "count": 25
+        },
+        {
+          "name": "privacy",
+          "count": 10
+        },
+        {
+          "name": "OWASP LLM06",
+          "count": 1
+        },
+        {
+          "name": "OWASP LLM01",
+          "count": 5
+        },
+        {
+          "name": "CWE-1427",
+          "count": 1
+        },
+        {
+          "name": "OWASP LLM02",
+          "count": 3
+        },
+        {
+          "name": "OWASP LLM03",
+          "count": 1
+        },
+        {
+          "name": "OWASP LLM05",
+          "count": 2
+        },
+        {
+          "name": "CWE-79",
+          "count": 1
+        },
+        {
+          "name": "CWE-89",
+          "count": 1
+        },
+        {
+          "name": "OWASP LLM07",
+          "count": 1
+        },
+        {
+          "name": "OWASP LLM10",
+          "count": 1
+        },
+        {
+          "name": "OWASP LLM04",
+          "count": 1
+        }
+      ],
+      "subcategories": [
+        {
+          "name": "LLM fundamentals",
+          "count": 21
+        },
+        {
+          "name": "Memory and context",
+          "count": 7
+        },
+        {
+          "name": "Training and learning",
+          "count": 11
+        },
+        {
+          "name": "Capabilities and limits",
+          "count": 7
+        },
+        {
+          "name": "Prompting",
+          "count": 13
+        },
+        {
+          "name": "Instruction files",
+          "count": 12
+        },
+        {
+          "name": "Agents and tools",
+          "count": 13
+        },
+        {
+          "name": "MCP",
+          "count": 8
+        },
+        {
+          "name": "Plugins and hooks",
+          "count": 5
+        },
+        {
+          "name": "Security risks",
+          "count": 11
+        },
+        {
+          "name": "Data leakage and privacy",
+          "count": 8
+        },
+        {
+          "name": "Working on projects",
+          "count": 12
+        },
+        {
+          "name": "Evaluation",
+          "count": 6
+        },
+        {
+          "name": "Image generation",
+          "count": 14
+        },
+        {
+          "name": "Multimodal input",
+          "count": 4
+        },
+        {
+          "name": "Building LLM applications",
+          "count": 9
+        },
+        {
+          "name": "Law, ethics and licensing",
+          "count": 6
+        }
+      ],
+      "aiCount": 167
+    },
+    {
+      "id": "programming-tsql",
+      "name": "SQL and T-SQL",
+      "description": "SQL fundamentals and Microsoft SQL Server T-SQL – query processing, NULLs, joins and set operations, window functions, recursive CTEs, indexes, performance, transactions, security, best practices and interview tasks.",
+      "lang": "en",
+      "file": "programming-tsql.json",
+      "count": 130,
+      "tags": [
+        {
+          "name": "interview",
+          "count": 85
+        },
+        {
+          "name": "ANSI SQL",
+          "count": 25
+        },
+        {
+          "name": "common mistake",
+          "count": 35
+        },
+        {
+          "name": "best practice",
+          "count": 28
+        },
+        {
+          "name": "performance",
+          "count": 26
+        },
+        {
+          "name": "output",
+          "count": 19
+        },
+        {
+          "name": "SQL Server 2022",
+          "count": 4
+        },
+        {
+          "name": "SQL Server 2005",
+          "count": 8
+        },
+        {
+          "name": "SQL Server 2008",
+          "count": 5
+        },
+        {
+          "name": "SQL Server 2017",
+          "count": 1
+        },
+        {
+          "name": "SQL Server 2012",
+          "count": 7
+        },
+        {
+          "name": "SQL Server 2016",
+          "count": 7
+        },
+        {
+          "name": "SQL Server 2025",
+          "count": 2
+        },
+        {
+          "name": "SQL Server 2019",
+          "count": 2
+        },
+        {
+          "name": "security",
+          "count": 13
+        },
+        {
+          "name": "CWE-89",
+          "count": 3
+        },
+        {
+          "name": "CWE-250",
+          "count": 1
+        },
+        {
+          "name": "CWE-209",
+          "count": 1
+        }
+      ],
+      "subcategories": [
+        {
+          "name": "Query basics",
+          "count": 9
+        },
+        {
+          "name": "Data types and functions",
+          "count": 11
+        },
+        {
+          "name": "NULL handling",
+          "count": 6
+        },
+        {
+          "name": "Database design",
+          "count": 5
+        },
+        {
+          "name": "Joins and set operations",
+          "count": 9
+        },
+        {
+          "name": "Aggregation and grouping",
+          "count": 6
+        },
+        {
+          "name": "Window functions",
+          "count": 7
+        },
+        {
+          "name": "Subqueries and CTEs",
+          "count": 5
+        },
+        {
+          "name": "Recursive queries",
+          "count": 6
+        },
+        {
+          "name": "Data modification",
+          "count": 8
+        },
+        {
+          "name": "Indexes",
+          "count": 10
+        },
+        {
+          "name": "Query performance",
+          "count": 10
+        },
+        {
+          "name": "Transactions and concurrency",
+          "count": 8
+        },
+        {
+          "name": "Error handling",
+          "count": 4
+        },
+        {
+          "name": "Programmability",
+          "count": 8
+        },
+        {
+          "name": "Security",
+          "count": 12
+        },
+        {
+          "name": "Interview tasks",
+          "count": 6
+        }
+      ],
+      "aiCount": 130
+    },
+    {
+      "id": "matematika",
+      "name": "Matematika",
+      "description": "Alapműveletek, törtek, százalékszámítás, egyenletek és geometria általános iskolai szinten.",
+      "lang": "hu",
+      "file": "matematika.json",
+      "count": 113,
+      "tags": [
+        {
+          "name": "fejszámolás",
+          "count": 13
+        },
+        {
+          "name": "negatív számok",
+          "count": 7
+        },
+        {
+          "name": "szöveges",
+          "count": 15
+        },
+        {
+          "name": "becslés",
+          "count": 1
+        },
+        {
+          "name": "tört",
+          "count": 10
+        },
+        {
+          "name": "mértékegység",
+          "count": 6
+        },
+        {
+          "name": "képlet",
+          "count": 6
+        },
+        {
+          "name": "prím",
+          "count": 10
+        },
+        {
+          "name": "oszthatóság",
+          "count": 8
+        },
+        {
+          "name": "sorozat",
+          "count": 3
+        }
+      ],
+      "subcategories": [
+        {
+          "name": "Összeadás és kivonás",
+          "count": 14
+        },
+        {
+          "name": "Szorzás és osztás",
+          "count": 14
+        },
+        {
+          "name": "Műveleti sorrend",
+          "count": 8
+        },
+        {
+          "name": "Törtek és tizedes törtek",
+          "count": 12
+        },
+        {
+          "name": "Százalékszámítás",
+          "count": 14
+        },
+        {
+          "name": "Egyenletek",
+          "count": 14
+        },
+        {
+          "name": "Geometria és mértékegységek",
+          "count": 12
+        },
+        {
+          "name": "Összefüggések és számelmélet",
+          "count": 25
+        }
+      ],
+      "aiCount": 113
+    }
+  ]
+}
