@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alsórozsdás DOS</title>
+<meta name="claude:search" content="Magyar nyelvű vidéki életszimulátor és management játék régi DOS-os kalandjátékok felületével: fekete VGA-képernyő, kis helyszínkép, vonalkás állapotcsíkok, nyilakkal kezelt menü és szövegablak. Házat, projektautót, földet, jószágot és alkalmazottakat kezel a játékos egy kitalált faluban, és ralit nyerhet. Műfaj: retro life sim, tycoon, szöveges kalandjáték.">
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:#000;color:#a8a8a8;font:16px/1.4 ui-monospace,Menlo,Consolas,monospace;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;overflow-x:clip}
+#c{display:block;background:#000;outline:0;touch-action:manipulation}
+#k{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;padding:0 8px 6px}
+button{font:inherit;min-height:44px;min-width:50px;padding:0 13px;background:#383838;color:#fcfc54;border:1px solid #808080;border-radius:0;cursor:pointer;touch-action:manipulation}button:hover{background:#505050}button:focus-visible,.x{outline:2px solid #54fcfc;outline-offset:1px}
+dialog{background:#0000a8;color:#fcfcfc;border:3px double #fcfcfc;max-width:min(560px,calc(100vw - 20px));width:100%;padding:18px}dialog::backdrop{background:#000c}textarea{width:100%;height:130px;background:#000;color:#54fc54;border:1px solid #a8a8a8;font:inherit;margin:8px 0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+</style></head><body>
+<canvas id="c" tabindex="0" role="application" aria-label="Alsórozsdás, nyilakkal, Enterrel és Esc-kel irányítható játék" aria-describedby="sr"></canvas>
+<div id="sr" class="sr" aria-live="polite"></div>
+<div id="k"><button data-k="ArrowUp" aria-label="Fel">▲</button><button data-k="ArrowDown" aria-label="Le">▼</button><button data-k="ArrowLeft" aria-label="Balra">◄</button><button data-k="ArrowRight" aria-label="Jobbra">►</button><button data-k="Enter">Enter</button><button data-k="Escape">Esc</button></div>
+<dialog id="dlg"><label for="code">Mentéskód</label><textarea id="code" spellcheck="false"></textarea><p id="io" aria-live="polite">Másold ki, vagy illessz be ide egy másikat. A kétféle felület mentései csereszabatosak.</p><button id="cp">Másolás</button> <button id="ld">Betöltés</button> <button id="cl">Bezárás</button></dialog>
+<script>
+{
+// ===== DATA LAYER: static game definitions only, no logic, no DOM =====
+const SEASONS=['Tavasz','Nyár','Ősz','Tél'], SLEN=14, YLEN=56;
+const DAYS=['hétfő','kedd','szerda','csütörtök','péntek','szombat','vasárnap'];
+const WX={sun:'napos',cloud:'felhős',rain:'eső',storm:'vihar',snow:'havazás',fog:'köd'};
+const NEEDS={food:'Jóllakottság',water:'Folyadék',energy:'Energia',warm:'Testhő',clean:'Tisztaság',mood:'Kedély',health:'Egészség'};
+const SKILLS={mech:'Szerelés',farm:'Gazdálkodás',str:'Erőnlét',trade:'Kupeckedés',cook:'Konyha és pince',drive:'Vezetés'};
+
+// x,y: position in km; open: [from,to] hours
+const LOCS={
+ home:{n:'Porta',x:0,y:0,d:'Nagyapa háza, a garázs és a kert. Itt van az összes készleted.'},
+ neigh:{n:'Juliska néni',x:.2,y:0,open:[7,20],npc:'juli',d:'A szomszéd. Mindent lát, mindent tud, és mindent továbbad.'},
+ shop:{n:'Vegyesbolt',x:1,y:.2,open:[6,18],npc:'mari',d:'Kenyér, vetőmag, egy szem benzinkút. Hitelre már nem ad.'},
+ pub:{n:'Kocsma',x:1.1,y:.1,open:[10,24],npc:'ocsi',d:'Sör, hírek, alkalmi munka. Kérdés nélkül átveszi a hazait.'},
+ hall:{n:'Községháza',x:1.3,y:.3,open:[8,16],npc:'iren',d:'Hirdetőtábla, számlák, engedélyek. Ebédidőben is nyitva, elvileg.'},
+ junk:{n:'Bontó',x:2.5,y:-1,open:[8,18],npc:'bela',d:'Használt alkatrész, használt jármű, használt ígéretek.'},
+ farm:{n:'Feri bá tanyája',x:-1.5,y:1,open:[5,20],npc:'feri',d:'A környék legnagyobb gazdasága. Napszám, jószág, terményfelvásárlás.'},
+ forest:{n:'Erdő',x:-2,y:-1,d:'Tűzifa, gomba, csend. Néha ócskavas is.'},
+ lake:{n:'Tó',x:-1,y:-2.2,d:'Horgászhely. Télen léket kell vágni.'},
+ town:{n:'Város',x:22,y:4,open:[5,20],npc:null,d:'Piac, gyár, alkatrészbolt, takarék, vizsgaállomás. 26 kilométer.'}
+};
+
+// p: base price (Ft), w: weight kg, buy: {place: price multiplier}, sell: {place: multiplier}, per: daily spoilage
+const ITEMS={
+ bread:{n:'Kenyér',u:'db',w:1,p:45,buy:{shop:1,town:.95},eat:30,per:.1},
+ meat:{n:'Felvágott',u:'cs',w:.3,p:120,buy:{shop:1,town:.95},eat:38,per:.08},
+ beer:{n:'Sör',u:'üv',w:.5,p:38,buy:{shop:1,town:.9}},
+ coffee:{n:'Kávé',u:'adag',w:.1,p:30,buy:{shop:1,town:.9}},
+ sugar:{n:'Cukor',u:'kg',w:1,p:70,buy:{shop:1,town:.9}},
+ med:{n:'Gyógyszer',u:'db',w:.1,p:260,buy:{town:1,shop:1.2}},
+ feed:{n:'Takarmány',u:'kg',w:1,p:13,buy:{farm:1,shop:1.25}},
+ fert:{n:'Műtrágya',u:'zsák',w:10,p:260,buy:{farm:1,town:.95}},
+ gas:{n:'Benzin (kanna)',u:'l',w:.8,p:62,buy:{shop:1.03,town:1}},
+ oils:{n:'Nyári motorolaj',u:'kanna',w:4,p:420,buy:{shop:1.1,town:1}},
+ oilw:{n:'Téli motorolaj',u:'kanna',w:4,p:580,buy:{town:1}},
+ anti:{n:'Fagyálló',u:'kanna',w:5,p:460,buy:{shop:1.1,town:1}},
+ bfl:{n:'Fékfolyadék',u:'fl',w:.5,p:170,buy:{shop:1.1,town:1,junk:1}},
+ wood:{n:'Tűzifa',u:'köteg',w:20,p:90,sell:{town:1,pub:.85,neigh:.8},buy:{farm:1.35}},
+ scrap:{n:'Ócskavas',u:'kg',w:1,p:11,sell:{junk:1}},
+ egg:{n:'Tojás',u:'db',w:.06,p:10,sell:{town:1,shop:.8},eat:9,per:.02},
+ milk:{n:'Tej',u:'l',w:1,p:30,sell:{town:1,shop:.8},buy:{farm:.8,shop:1.2},eat:12,per:.2},
+ potato:{n:'Burgonya',u:'kg',w:1,p:17,sell:{town:1,shop:.75,farm:.65},buy:{shop:1.3},per:.004},
+ pepper:{n:'Paprika',u:'kg',w:1,p:50,sell:{town:1,shop:.75,farm:.6},eat:7,per:.05},
+ tomato:{n:'Paradicsom',u:'kg',w:1,p:38,sell:{town:1,shop:.75,farm:.6},eat:7,per:.07},
+ corn:{n:'Kukorica',u:'kg',w:1,p:12,sell:{town:1,farm:.85}},
+ wheat:{n:'Búza',u:'kg',w:1,p:16,sell:{town:1,farm:.9}},
+ cabbage:{n:'Káposzta',u:'kg',w:1,p:21,sell:{town:1,shop:.75,farm:.65},eat:5,per:.01},
+ fruit:{n:'Gyümölcs',u:'kg',w:1,p:20,sell:{town:1,shop:.7},eat:7,per:.05},
+ mush:{n:'Gomba',u:'kg',w:1,p:150,sell:{town:1,pub:.75},per:.15},
+ fish:{n:'Hal',u:'kg',w:1,p:140,sell:{town:1,pub:.8},per:.2},
+ honey:{n:'Méz',u:'üveg',w:1,p:210,sell:{town:1,shop:.8},eat:8},
+ jam:{n:'Lekvár',u:'üveg',w:.5,p:85,sell:{town:1,shop:.8},eat:10},
+ pickle:{n:'Savanyú káposzta',u:'kg',w:1,p:62,sell:{town:1,shop:.8},eat:8},
+ cheese:{n:'Házi sajt',u:'kg',w:1,p:470,sell:{town:1,shop:.8},eat:35,per:.01},
+ saus:{n:'Házikolbász',u:'kg',w:1,p:440,sell:{town:1,pub:.85},eat:42,per:.005},
+ bacon:{n:'Szalonna',u:'kg',w:1,p:240,sell:{town:1,shop:.8},eat:40,per:.003},
+ mash:{n:'Cefre',u:'l',w:1,p:0},
+ pal:{n:'Pálinka (zárjegyes)',u:'l',w:1,p:520,sell:{town:1,pub:.9,shop:.8}},
+ moon:{n:'Pálinka (hazai)',u:'l',w:1,p:430,sell:{pub:1,junk:.85,farm:.8}}
+};
+
+// sow: seasons allowed; hardy: survives frost; thirst: daily moisture loss
+const CROPS={
+ potato:{n:'Burgonya',sow:[0,1],days:10,y:130,seed:180,thirst:16},
+ pepper:{n:'Paprika',sow:[0,1],days:9,y:60,seed:320,thirst:26},
+ tomato:{n:'Paradicsom',sow:[0,1],days:8,y:65,seed:260,thirst:24},
+ corn:{n:'Kukorica',sow:[0],days:13,y:210,seed:150,thirst:13},
+ cabbage:{n:'Káposzta',sow:[1,2],days:10,y:110,seed:190,thirst:15,hardy:1},
+ wheat:{n:'Őszi búza',sow:[2,3],days:20,y:230,seed:210,thirst:6,hardy:1}
+};
+const ANIMALS={
+ hen:{n:'Tyúk',p:280,feed:.18,max:20,d:'Naponta tojik, télen kevesebbet.'},
+ pig:{n:'Malac',p:1500,feed:2.4,max:4,d:'28 nap alatt hízik meg. Hidegben vágható.'},
+ cow:{n:'Tehén',p:13500,feed:9,max:3,up:'barn',d:'Napi 9–11 liter tej.'},
+ bee:{n:'Méhcsalád',p:2600,feed:0,max:6,d:'Tavasszal és nyáron mézet hoz.'}
+};
+
+// Meals and processing. day>0 means a background process
+const RECIPES={
+ eggs:{n:'Rántotta',in:{egg:3,bread:1},min:20,eat:46,mood:4},
+ stew:{n:'Paprikás krumpli',in:{potato:2,pepper:1},min:50,eat:62,mood:7},
+ lecso:{n:'Lecsó',in:{pepper:1,tomato:1,egg:2},min:40,eat:58,mood:8},
+ soup:{n:'Halászlé',in:{fish:1,pepper:1},min:60,eat:66,mood:11},
+ mushr:{n:'Gombapaprikás',in:{mush:1,potato:1},min:45,eat:60,mood:9},
+ potat:{n:'Héjában sült krumpli',in:{potato:2},min:40,eat:40,mood:2},
+ jam:{n:'Lekvárfőzés',in:{fruit:10,sugar:2},min:120,out:{jam:12}},
+ pickle:{n:'Káposztasavanyítás',in:{cabbage:20},min:70,day:5,out:{pickle:17}},
+ cheese:{n:'Sajtkészítés',in:{milk:16},min:80,day:3,out:{cheese:2}},
+ mash:{n:'Cefrézés',in:{fruit:40,sugar:2},min:90,day:6,out:{mash:40}}
+};
+
+// Project car. [name, group, new price, sport price|0, difficulty 1-5, minutes, requires, starting condition|0=missing|-1=hidden in shed]
+const PARTS={
+ floor:['Padlólemez','Kaszni',2600,0,4,150,[],42],
+ block:['Motorblokk','Motor',7800,0,4,120,['floor'],68],
+ crank:['Főtengely','Motor',3200,5900,5,100,['block'],61],
+ pist:['Dugattyúk','Motor',2400,5200,5,90,['crank'],0],
+ head:['Hengerfej','Motor',3900,7400,4,80,['pist'],-1],
+ chain:['Vezérműlánc','Motor',850,0,3,50,['head'],0],
+ carb:['Karburátor','Motor',1700,4300,3,40,['head'],-1],
+ ign:['Gyújtáselosztó','Motor',980,0,3,35,['head'],44],
+ pump:['Vízpumpa','Motor',760,0,2,35,['block'],0],
+ rad:['Hűtő','Motor',1500,0,2,30,['pump'],-1],
+ start:['Önindító','Motor',1250,0,2,30,['block'],37],
+ alt:['Generátor','Motor',1400,0,2,30,['chain'],0],
+ exh:['Kipufogó','Motor',1150,3100,2,45,['head'],28],
+ clutch:['Kuplung','Hajtás',1600,3600,4,75,['crank'],0],
+ gear:['Sebességváltó','Hajtás',4600,8200,4,90,['clutch'],55],
+ shaft:['Kardántengely','Hajtás',1100,0,2,40,['gear'],63],
+ diff:['Differenciálmű','Hajtás',2900,5600,4,80,['floor'],58],
+ sus1:['Első futómű','Futómű',2100,4200,3,80,['floor'],-1],
+ sus2:['Hátsó futómű','Futómű',1900,3900,3,75,['diff'],49],
+ steer:['Kormánymű','Futómű',1750,0,3,60,['sus1'],66],
+ brake:['Fékrendszer','Futómű',1900,3800,3,70,['sus1','sus2'],0],
+ tyre:['Nyári gumik','Futómű',2800,5200,1,40,['brake'],31],
+ loom:['Kábelköteg','Villamosság',1300,0,4,110,['floor'],39],
+ batt:['Akkumulátor','Villamosság',1150,0,1,10,['loom'],0],
+ lamp:['Lámpák','Villamosság',680,0,1,30,['loom'],-1],
+ dash:['Műszerfal','Kaszni',900,0,2,45,['loom'],72],
+ seat:['Ülések','Kaszni',1200,2900,1,30,['floor'],54],
+ glass:['Szélvédő','Kaszni',1050,0,2,40,['floor'],0],
+ door:['Ajtók','Kaszni',1500,0,2,45,['floor'],47],
+ hood:['Motorháztető','Kaszni',850,1900,1,15,['floor'],-1]
+};
+const ENGINE=['block','crank','pist','head','chain','carb','ign','pump','rad','start','alt','exh'];
+const INSPECT=['floor','brake','steer','sus1','sus2','tyre','lamp','exh','glass'];
+
+const VEH={
+ walk:{n:'Gyalog',v:5,cap:30},
+ bike:{n:'Bicikli',v:14,cap:60,p:1600,use:0,wear:.12},
+ moped:{n:'Moped',v:38,cap:90,p:7500,use:2.4,tank:8,wear:.16},
+ car:{n:'Zsuga 1300',v:70,cap:260,use:8.5,tank:40},
+ van:{n:'Furgon',v:56,cap:850,p:31000,use:10.5,tank:55,wear:.1},
+ tractor:{n:'Traktor pótkocsival',v:18,cap:2600,p:36000,use:14,tank:60,wear:.18},
+ bus:{n:'Busz',v:34,cap:45}
+};
+
+// at: where it is bought; scrap: extra material need
+const UPS={
+ tools:{n:'Komoly szerszámkészlet',p:2400,at:'town',d:'Szerelés 25%-kal gyorsabb, kevesebb elrontott csavar.'},
+ saw:{n:'Láncfűrész',p:5200,at:'town',d:'Favágáskor 2,5-szeres hozam.'},
+ coat:{n:'Vattakabát és bakancs',p:1300,at:'town',d:'Télen enélkül fél órát bírsz odakint.'},
+ rod:{n:'Rendes horgászbot',p:900,at:'shop',d:'Dupla fogás.'},
+ phone:{n:'Vezetékes telefon',p:2200,at:'hall',d:'A hirdetőtábla munkáit otthonról is elvállalhatod.'},
+ fridge:{n:'Hűtőszekrény',p:4800,at:'town',d:'A készletek ötödannyira romlanak. Több villanyt eszik.'},
+ tv:{n:'Használt tévé',p:1900,at:'junk',d:'Otthoni kikapcsolódás, ingyen.'},
+ insul:{n:'Tetőjavítás és szigetelés',p:6500,at:'home',min:360,d:'A ház 45%-kal lassabban hűl ki.'},
+ stove:{n:'Cserépkályha',p:5600,at:'home',min:300,d:'Egy köteg fa majdnem kétszer annyi ideig ég.'},
+ bath:{n:'Fürdőszoba bojlerrel',p:7200,at:'home',min:360,d:'Negyedóra alatt tiszta vagy, és jól is esik.'},
+ well:{n:'Fúrt kút szivattyúval',p:8400,at:'home',min:240,d:'A parcellák maguktól kapnak vizet.'},
+ foil:{n:'Fóliasátor',p:6800,at:'home',min:240,d:'Az első két parcellán bármikor vethetsz, fagy sem bántja.'},
+ barn:{n:'Istálló',p:9800,at:'home',min:480,d:'Tehenet is tarthatsz, és a jószág jobban viseli a telet.'},
+ smoke:{n:'Füstölő',p:2100,at:'home',min:150,d:'Disznóvágáskor 40%-kal több kolbász.'},
+ still:{n:'Rézüst',p:3900,at:'junk',d:'Otthoni pálinkafőzés. Nem legális, és van szaga.'},
+ heater:{n:'Blokkfűtés',p:1800,at:'town',d:'Az autó hidegben is indul, a hűtővíz nem fagy szét.'},
+ pit:{n:'Szerelőakna és emelő',p:7600,at:'home',min:300,d:'Alapja az autóműhelynek. Szerelés további 20%-kal gyorsabb.'},
+ septic:{n:'Szippantó tartály',p:8800,at:'junk',d:'Traktor után kötve a legjobban fizető, legbüdösebb munka.'},
+ stall:{n:'Piaci standengedély',p:3600,at:'hall',d:'A városi piacon 15%-kal jobb árak, és alkalmazott is árulhat.'},
+ biz:{n:'Vállalkozói engedély',p:4500,at:'hall',d:'Alkalmazottak felvétele, műhelymunka idegen autón.'},
+ tyrew:{n:'Téli gumi garnitúra',p:3400,at:'town',d:'Havon az egyetlen épkézláb megoldás. Magadtól cseréled.'}
+};
+
+const NPCS={
+ juli:{n:'Juliska néni',loc:'neigh',likes:['jam','fish','wood','honey'],p40:'Hetente többször süt neked: időnként étel vár a kapuban.',p75:'Falaz neked a rendőrnél, a gyanú feleannyit nő.'},
+ mari:{n:'Boltos Marika',loc:'shop',likes:['honey','cheese','mush'],p40:'10% kedvezmény a boltban.',p75:'Jobb áron veszi át a terményt (+15%).'},
+ ocsi:{n:'Kocsmáros Öcsi',loc:'pub',likes:['moon','saus','pal'],p40:'Több fuvar és munka jut el hozzád.',p75:'A hazai pálinkát 20%-kal drágábban veszi.'},
+ iren:{n:'Irénke a hivatalból',loc:'hall',likes:['coffee','jam','cheese'],p40:'Elnéz egy hét csúszást a számláknál.',p75:'Engedélyek féláron.'},
+ bela:{n:'Bontós Béla',loc:'junk',likes:['beer','moon','saus'],p40:'Jobb állapotú használt alkatrészt ad elő a hátsó sorból.',p75:'20% kedvezmény a bontóban.'},
+ feri:{n:'Feri bá',loc:'farm',likes:['pal','cheese','beer'],p40:'Magasabb napszám (+30%).',p75:'Ingyen felszántja a parcelláidat hajnalonta.'},
+ lajos:{n:'Lajos, a körzeti',loc:'hall',likes:['saus','pal','fish'],p40:'Előre szól, ha ellenőrzés jön.',p75:'Kisebb bírságok, gyakrabban int tovább.'}
+};
+// Quests: need = items, min = work minutes, rel/pay rewards
+const QUESTS={
+ juli:[{t:'„Aranyoskám, a derekam. Felvágnád a fát a fészer előtt?”',min:90,ef:2,pay:150,rel:14},
+  {t:'„A lányom jön vasárnap. Hozz 5 kiló paprikát a lecsóhoz, megfizetem.”',need:{pepper:5},pay:350,rel:14},
+  {t:'„Be kéne vinni a gyógyszeremért a városba. Busszal már nem bírom.” Egy doboz gyógyszer kell.',need:{med:1},pay:500,rel:20,gift:{jam:4}}],
+ mari:[{t:'„Megjött az áru, a fiam meg sehol. Pakolnál egy órát?”',min:60,ef:2,pay:180,rel:12},
+  {t:'„Kifogytam a tojásból, hozz vagy harmincat.”',need:{egg:30},pay:420,rel:14},
+  {t:'„A turisták házi sajtot keresnek. Négy kilót azonnal átveszek.”',need:{cheese:4},pay:2400,rel:18}],
+ ocsi:[{t:'„Tegnap éjjel összetörték a padot. Megszögelnéd?”',min:75,ef:1,pay:160,rel:12,gift:{beer:3}},
+  {t:'„Halászlés este lesz, hat kiló hal kéne.”',need:{fish:6},pay:1150,rel:15},
+  {t:'„Lakodalom. Tíz liter hazai, és nem kérdezek semmit.”',need:{moon:10},pay:5200,rel:20,sus:8}],
+ iren:[{t:'„Az irattárban egerek vannak és 1962. Segítene pakolni?”',min:120,ef:1,pay:320,rel:14},
+  {t:'„Hideg az iroda. Nyolc köteg fa nagyon elkelne.”',need:{wood:8},pay:1100,rel:15},
+  {t:'„Falunap! Tíz üveg lekvár az ajándékkosarakba?”',need:{jam:10},pay:1250,rel:20}],
+ bela:[{t:'„Szétszednél nekem egy roncsot? A vasa fele a tiéd.”',min:150,ef:2,pay:200,rel:14,gift:{scrap:40}},
+  {t:'„Hatvan kiló vas hiányzik a szállítmányból.”',need:{scrap:60},pay:950,rel:14},
+  {t:'„Kolbász. Öt kiló. Cserébe van egy sport karburátorom, ami leesett valahonnan.”',need:{saus:5},part:'carb',rel:20}],
+ feri:[{t:'„Kidőlt a kerítés, kint a marha. Gyere, fogd a végét!”',min:120,ef:2,pay:300,rel:14},
+  {t:'„A malacoknak kell nyolcvan kiló kukorica, az enyém penészes lett.”',need:{corn:80},pay:1300,rel:15},
+  {t:'„Jó pálinka kéne a névnapomra, zárjeggyel. Öt liter.”',need:{pal:5},pay:3300,rel:20}],
+ lajos:[{t:'„A szolgálati Zsuga megint áll. Ránézne valaki, aki ért hozzá?”',min:90,ef:1,pay:250,rel:16},
+  {t:'„Horgászverseny, és nem fogtam semmit. Három kiló hal, diszkréten.”',need:{fish:3},pay:450,rel:18}]
+};
+const WORKERS={
+ pisti:{n:'Nagy Pisti',wage:620,s:{wood:1.3,farm:.8,animal:.7,gather:.9,sell:.5,mech:.4},abs:.16,d:'Erős, mint a bivaly. Hétfőnként bizonytalan.'},
+ rozsi:{n:'Rózsi',wage:760,s:{wood:.5,farm:1.4,animal:1.3,gather:1.2,sell:.9,mech:.2},abs:.03,d:'Húsz évig a téeszben dolgozott. A növények hallgatnak rá.'},
+ karcsi:{n:'Karcsi',wage:980,s:{wood:.8,farm:.5,animal:.4,gather:.6,sell:.7,mech:1.5},abs:.06,d:'Volt gépállomási szerelő. Káromkodva bármit megjavít.'},
+ gizi:{n:'Gizi',wage:820,s:{wood:.3,farm:.8,animal:.8,gather:1,sell:1.5,mech:.1},abs:.04,d:'Jeget is elad a tó közepén, januárban.'}
+};
+const TASKS={none:'Szabadnap (fél bér)',wood:'Tűzifát vág',farm:'Parcellákat gondoz',animal:'Jószágot gondoz',gather:'Gyűjtöget',sell:'Piacon árul',mech:'Műhelyben szerel'};
+
+const BACK={
+ mech:{n:'Szerelőinas',d:'Értesz a kulcsokhoz, de üres a zsebed.',sk:{mech:3,drive:1},money:4500},
+ farm:{n:'Gazdagyerek',d:'A föld és a jószág a véredben van.',sk:{farm:3,str:2,cook:1},money:5000},
+ city:{n:'Városi örökös',d:'Semmihez sem értesz, de hoztál egy kis pénzt.',sk:{trade:2},money:13000}
+};
+const GOALS=[
+ ['eat','Egyél és igyál','Jóllakottság és folyadék 70 fölött. Otthon: Konyha. A kút és az evés a Tárgyhasználatban van.',200],
+ ['heat','Fűts be','Legyen 18 fok a házban. Fa a fészer mellett, kályha a szobában.',200],
+ ['sow','Vess be egy parcellát','Otthon: Gazdaság menü, felásás, majd vetés. A vetőmagot helyben fizeted.',300],
+ ['shed','Kutasd át a fészert','Nagyapa alkatrészeket dugott el. Többször is érdemes.',200],
+ ['earn','Keress 2000 forintot','Napszám Feri bánál, műszak a gyárban, vagy a hirdetőtábla.',400],
+ ['bill','Fizesd be az első számlát','Az Egyéb menüben látod, mikor esedékes. A községházán fizetsz.',500],
+ ['moped','Szerezz motoros járművet','Moped a bontóban. Megnyílik a város busz nélkül is.',500],
+ ['engine','Rakd össze a motort','Mind a 12 motoralkatrész a helyén.',1500],
+ ['first','Indítsd be a Zsugát','Minden alkatrész, olaj, hűtővíz, fékfolyadék, benzin, beállítás.',2500],
+ ['insp','Menj át a műszakin','Városi vizsgaállomás. Laza csavar = bukás.',2500],
+ ['biz','Válts vállalkozói engedélyt','Községháza. Innentől nem egyedül húzod az igát.',1000],
+ ['hire','Vegyél fel valakit','Egyéb menü, Alkalmazottak. Adj neki feladatot, és minden este elszámol.',1000],
+ ['rally','Indulj a Rozsda-ralin','Minden évszak 12. napján, a városban.',2000],
+ ['winter','Éld túl a telet','Érd meg az 57. napot.',4000],
+ ['debt','Fizesd vissza a hitelt','A ház végre tényleg a tiéd.',3000],
+ ['win','Nyerd meg a Rozsda-ralit','Nagyapa 1971-ben második lett. Te jobban csinálod.',8000]
+];
+const RALLY=[['Téeszmajor','szilárd burkolat, hosszú egyenes',1,.8],['Tóparti töltés','keskeny földút, víz mindkét oldalon',.9,1.1],['Kátyúsor','az út nagyobb része hiányzik',.8,1.25],['Erdei szakasz','fák, sár, vaddisznók',.9,1.3],['Főutca','nézők, kanyar a templomnál, célvonal',1.05,1]];
+const RIVALS=['Tóth „Gázpedál” Tibor','Kardán Kálmán','Szűcs Edit','Ifj. Bontós Béla','Vas Dezső','Lajos, szabadnapon','Kovácsné Ica'];
+// ===== ENGINE LAYER: pure game state + commands, no DOM. Swappable for a real backend:
+// the UI only calls newGame(), view helpers and run(S, action, arg) =====
+const clamp=(v,a=0,b=100)=>Math.max(a,Math.min(b,v)), r0=Math.round;
+const ft=n=>r0(n).toLocaleString('hu-HU').replace(/,/g,' ')+' Ft';
+const fq=q=>(Math.abs(q-r0(q))<.05?r0(q):q.toFixed(1).replace('.',','))+'';
+const hm=m=>{m=r0(m);const h=Math.floor(m/60),k=m%60;return h?h+' ó'+(k?' '+k+' p':''):k+' p'};
+const clock=m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(Math.floor(m%60)).padStart(2,'0');
+// Seeded RNG kept inside the state, so saves are deterministic
+function rnd(S,a=0,b=1){S.rng=(S.rng+0x6D2B79F5)|0;let t=Math.imul(S.rng^S.rng>>>15,1|S.rng);t=t+Math.imul(t^t>>>7,61|t)^t;return a+((t^t>>>14)>>>0)/4294967296*(b-a)}
+const ri=(S,a,b)=>Math.floor(rnd(S,a,b+1)), pick=(S,a)=>a[Math.floor(rnd(S)*a.length)], ch=(S,p)=>rnd(S)<p;
+const season=S=>Math.floor(S.day%YLEN/SLEN), sday=S=>S.day%SLEN+1, year=S=>Math.floor(S.day/YLEN)+1, hour=S=>S.min/60;
+const lvl=(S,k)=>Math.min(10,Math.floor(Math.sqrt(S.sk[k]/20)));
+const xpFor=l=>l*l*20;
+const has=(S,u)=>!!S.up[u], inv=(S,i)=>S.inv[i]||0;
+function add(S,i,q){S.inv[i]=Math.max(0,(S.inv[i]||0)+q);if(S.inv[i]<.01)delete S.inv[i]}
+function xp(S,k,v){const a=lvl(S,k);S.sk[k]+=v;if(lvl(S,k)>a)log(S,`Fejlődtél: ${SKILLS[k]} ${lvl(S,k)}. szint.`,'good')}
+function log(S,t,k=''){S.log.unshift({d:S.day,m:S.min,t,k});S.log.length=Math.min(S.log.length,90);S.last.push({t,k})}
+function earn(S,v){S.money+=v;S.st.earned+=v;S.fin.in+=v}
+function pay(S,v){S.money-=v;S.fin.out+=v}
+const rel=(S,n,v)=>{S.rel[n]=clamp((S.rel[n]||0)+v)};
+const temp=(S,m=S.min)=>S.wx[0].t+5*Math.sin((m/60-9)/24*2*Math.PI);
+const isDark=S=>{const h=hour(S),s=season(S),a=[6,5,6.5,7.5][s],b=[19,21,18,16.5][s];return h<a||h>b};
+const power=S=>!S.cut;
+
+function genWx(S,day){const s=Math.floor(day%YLEN/SLEN),p=day%SLEN/SLEN;
+ const t=[6+p*12,21+p*5,18-p*13,-3-Math.sin(p*3.1)*7][s]+rnd(S,-3.5,3.5);
+ const w=s==3?pick(S,['snow','snow','cloud','sun','fog']):pick(S,[['sun','sun','cloud','rain','rain'],['sun','sun','sun','cloud','storm'],['cloud','rain','fog','sun','rain']][s]);
+ return {t:r0(t),k:w=='rain'&&t<-1?'snow':w}}
+
+function newGame(o={}){const b=BACK[o.back||'mech'];
+ const S={v:1,rng:(o.seed??Math.floor(Math.random()*1e9))|0,back:o.back||'mech',hard:!!o.hard,day:0,min:420,money:b.money,
+ need:{food:62,water:55,energy:88,warm:80,clean:70,mood:65,health:100},alc:0,sk:{mech:0,farm:0,str:0,trade:0,cook:0,drive:0},
+ loc:'home',ride:'walk',bus:false,in:0,out:0,inv:{bread:2,meat:1,wood:6,beer:2,potato:4,feed:6,gas:3,coffee:2},pile:0,mark:{},
+ veh:{bike:{c:54,f:0}},house:{t:11,fire:0},up:{},
+ car:{p:{},oil:null,oilc:0,cool:null,bf:false,f:0,bat:0,carb:50,ign:50,oc:0,oi:0,insp:-1,km:0,ran:false,wt:false,chk:false},
+ shed:[],shedN:0,plots:[0,1,2].map(()=>({c:null,g:0,w:45,weed:30,f:50,hp:100,till:false})),ani:{hen:{n:3,h:80,age:0},pig:{n:0,h:80,age:0},cow:{n:0,h:80,age:0},bee:{n:0,h:80,age:0}},fedDay:-1,tree:0,
+ proc:[],sat:{},mk:{},jobs:[],board:[],shop:[],work:{},rel:{juli:20,mari:15,ocsi:15,iren:10,bela:15,feri:20,lajos:15},talk:{},q:{},gifted:{},
+ loan:48000,miss:0,bills:[],cut:false,sus:0,lic:true,licBan:0,pts:0,goals:{},ev:[],log:[],last:[],st:{earned:0,moon:0,rally:0,wins:0,jobs:0,best:9},fin:{in:0,out:0},hist:[],wx:[],over:null,rally:null,nj:1,done:false};
+ for(const k in b.sk)S.sk[k]=xpFor(b.sk[k]);
+ for(const id in PARTS){const c=PARTS[id][7];if(c>0)S.car.p[id]={c,q:0,l:false,k:false};else if(c<0)S.shed.push(id)}
+ S.stock=[];// loose parts on the shelf: {id,c,q}
+ S.car.oc=r0(rnd(S,-14,14));S.car.oi=r0(38+rnd(S,0,26));
+ S.wx=[{t:9,k:'sun'},genWx(S,1),genWx(S,2)];
+ for(const i in ITEMS)S.mk[i]=rnd(S,.88,1.14);
+ for(let i=0;i<3;i++)genJob(S);genUsed(S);
+ log(S,'Nagyapa meghalt, te örökölted a házat, a garázst, a félig szétszedett Zsugát és 48 000 Ft hitelt. Nyerd meg a ralit, amit ő sosem tudott.');S.last=[];return S}
+
+// ---------- prices ----------
+function price(S,i,loc){const m=ITEMS[i].sell?.[loc];if(!m)return 0;let p=ITEMS[i].p*m*S.mk[i]/(1+(S.sat[i]||0))*(1+lvl(S,'trade')*.025);
+ if(loc=='town'){if(has(S,'stall'))p*=1.15;if(S.day%7==5)p*=1.15}
+ if(loc=='shop'&&S.rel.mari>=75)p*=1.15;if(i=='moon'&&loc=='pub'&&S.rel.ocsi>=75)p*=1.2;return p}
+function buyPrice(S,i,loc=S.loc){const m=ITEMS[i].buy?.[loc];if(!m)return 0;let p=ITEMS[i].p*m*(1-lvl(S,'trade')*.015);if(ITEMS[i].sell)p*=S.mk[i];if(loc=='shop'&&S.rel.mari>=40)p*=.9;return p}
+// Selling volume pushes the price down; returns total for q units
+function sellTotal(S,i,q,loc){const p=price(S,i,loc),k=ITEMS[i].p/(i=='wood'||i=='scrap'?14000:9000),s=1+(S.sat[i]||0);return p*s*Math.log(1+q*k/s)/k}
+function doSell(S,i,q,loc){const v=sellTotal(S,i,q,loc);S.sat[i]=(S.sat[i]||0)+q*ITEMS[i].p/(i=='wood'||i=='scrap'?14000:9000);add(S,i,-q);earn(S,v);return v}
+const cap=S=>VEH[S.bus?'bus':S.ride].cap, freeIn=S=>S.loc=='home'?1e9:cap(S)-S.in, freeOut=S=>S.loc=='home'?1e9:cap(S)-S.out;
+const upPrice=(S,u)=>r0(UPS[u].p*(UPS[u].at=='hall'&&S.rel.iren>=75?.5:UPS[u].at=='junk'&&S.rel.bela>=75?.8:1));
+const partPrice=(S,id,q)=>r0((q==2?PARTS[id][3]:PARTS[id][2])*(1-lvl(S,'trade')*.015));
+function genUsed(S){S.used=[];const ids=Object.keys(PARTS);for(let i=0;i<7;i++){const id=pick(S,ids);if(S.used.some(u=>u.id==id))continue;const c=r0(rnd(S,32,S.rel.bela>=40?88:70));S.used.push({id,c,p:r0(PARTS[id][2]*(.16+c/100*.42)*(S.rel.bela>=75?.8:1))})}}
+
+// ---------- project car ----------
+const carMissing=S=>Object.keys(PARTS).filter(p=>!S.car.p[p]);
+const engDone=S=>ENGINE.every(p=>S.car.p[p]);
+function tuneErr(S){const oc=50+(12-temp(S))*.7+S.car.oc;return Math.abs(S.car.carb-clamp(oc,5,95))*.9+Math.abs(S.car.ign-S.car.oi)*.8}
+function tuneHint(S){const a=S.car.carb-clamp(50+(12-temp(S))*.7+S.car.oc,5,95),b=S.car.ign-S.car.oi,f=x=>Math.abs(x)<4?0:Math.abs(x)<14?1:2;
+ return [['A keverék rendben, a gyertya őzbarna.',a>0?'Kissé dús: enyhe benzinszag.':'Kissé sovány: gázadásra megtorpan.',a>0?'Nagyon dús: fekete füst, kormos gyertya.':'Nagyon sovány: visszarúg, durrog.'][f(a)],
+  ['A gyújtás a helyén, szépen húz.',b>0?'Kicsit nagy az előgyújtás: halkan csilingel.':'Kicsit kicsi az előgyújtás: lomha.',b>0?'Túl nagy előgyújtás: kopog, ver.':'Nagyon kicsi előgyújtás: erőtlen, melegszik.'][f(b)]]}
+function carPower(S){if(!engDone(S))return 0;let a=0,b=1;for(const p of ENGINE)a+=S.car.p[p].c;a/=ENGINE.length*100;
+ for(const p in S.car.p)if(S.car.p[p].q==2)b+=({crank:.07,pist:.14,head:.15,carb:.16,exh:.1,clutch:.03,gear:.09,diff:.06,hood:.02,seat:.02})[p]||0;
+ return r0(78*Math.pow(a,.6)*b*(1-clamp(tuneErr(S)-4,0,50)/90))}
+function carHandling(S){const P=S.car.p,w=S.wx[0].k=='snow'||temp(S)<0;let h=0;for(const [p,k] of [['sus1',.24],['sus2',.2],['brake',.22],['steer',.14],['tyre',.2]]){if(!P[p])return .1;h+=k*(P[p].c/100)*(P[p].q==2?1.25:1)}
+ if(w)h*=S.car.wt?.92:.55;return clamp(h,0,1.25)}
+function carWhy(S){const m=carMissing(S),c=S.car;if(m.length)return `Hiányzik ${m.length} alkatrész`;if(!c.oil)return 'Nincs benne motorolaj';if(!c.cool)return 'Nincs hűtőfolyadék';if(!c.bf)return 'Nincs fékfolyadék';if(c.f<1)return 'Nincs benzin a tankban';return ''}
+function tryStart(S){const c=S.car,w=carWhy(S);if(w)return w;const t=has(S,'heater')&&S.loc=='home'?10:temp(S);
+ const needB=20+Math.max(0,5-t)*1.9+(c.oil=='s'&&t<-2?16:0);const e=tuneErr(S);
+ if(c.bat<needB)return 'Csak kattog: az akkumulátor gyenge ehhez a hideghez. Tölteni kell.';
+ c.bat-=6;const bad=ENGINE.find(p=>c.p[p].c<8);if(bad)return `Nem indul: tönkrement a következő: ${PARTS[bad][0].toLowerCase()}.`;
+ if(e>34)return 'Teker, köhög, de nem kap rá. Állíts a karburátoron és a gyújtáson.';
+ if(ch(S,clamp((e-12)/60+(30-c.p.start.c)/90,0,.7)))return 'Majdnem! Másodszorra talán beindul.';
+ if(!c.ran){c.ran=true;log(S,'A Zsuga beindult! Füstöl, rángat, gyönyörű.','good');S.need.mood=clamp(S.need.mood+35)}return ''}
+function wearCar(S,km){const c=S.car,e=tuneErr(S),cold=temp(S)<-2&&c.oil=='s'?1.8:1;c.km+=km;c.oilc-=km*.1;c.bat=clamp(c.bat+km*1.6*(c.p.alt.c/100));
+ for(const p in c.p){const P=c.p[p];let w=km*(ENGINE.includes(p)?.014:.011)*(P.q==2?.8:1);if(P.l)w*=5;if(ENGINE.includes(p)){w*=cold;if(e>16)w*=1.6;if(c.oilc<=0)w*=6}P.c=clamp(P.c-w)}
+ if(c.oilc<15&&c.oilc>0&&ch(S,.2))log(S,'A Zsuga olaja elhasználódott, cserélni kell.','bad')}
+function mechSpeed(S){return (1-lvl(S,'mech')*.05)*(has(S,'tools')?.75:1)*(has(S,'pit')?.8:1)}
+
+// ---------- time ----------
+function cabin(S){return S.loc=='home'||!['forest','lake','farm','junk'].includes(S.loc)}
+function pass(S,mins,o={}){// o: ef effort 0-3, out outdoors, sleep
+ let left=mins;while(left>0&&!S.over){const dt=Math.min(10,left);left-=dt;step(S,dt/60,o);if(S.stop){S.stop=false;return false}}return !S.over}
+function step(S,h,o){const N=S.need,ef=o.ef||0,out=o.out??!cabin(S),T=temp(S);
+ const H=S.house,k=.055*(has(S,'insul')?.55:1);H.t+=(T-H.t)*k*h;
+ if(H.fire>0){const hot=H.t>21;H.fire=Math.max(0,H.fire-h*(hot?.4:1));if(!hot)H.t+=4.6*h}
+ const env=out?T+(has(S,'coat')&&T<14?9:0)+ef*3:S.loc=='home'?H.t:20,tg=clamp((env+(o.sleep?9:5)-6)*8);N.warm+=(tg-N.warm)*Math.min(1,h*.85);
+ N.food-=h*(o.sleep?1.6:3+ef*.9);N.water-=h*(o.sleep?2:3.8+ef*1.4+(out&&T>25?2.5:0));
+ if(o.sleep)N.energy+=h*(N.warm<25?8:13.5);else N.energy-=h*(2.6+ef*1.9)*(1-lvl(S,'str')*.03)*(N.mood<20?1.25:1);
+ N.clean-=h*(.9+ef*1.5);N.mood-=h*(o.sleep?-.6:.55+ef*.3+(N.clean<20?1.4:0)+(N.warm<25?1.6:0)+(N.food<15?1:0));
+ let d=0;if(N.food<=0)d+=5;if(N.water<=0)d+=8;if(N.warm<8)d+=7;if(N.mood<=0)d+=1.5;N.health+=h*(d?-d:N.food>35&&N.water>30?1.3:.2);
+ for(const x in N)N[x]=clamp(N[x]);S.alc=Math.max(0,S.alc-.16*h);
+ S.min+=h*60;if(S.min>=1440){S.min-=1440;newDay(S)}
+ if(N.health<=0){faint(S,'hosp');S.stop=true}else if(N.energy<=0&&!o.sleep){faint(S,'sleep');S.stop=true}}
+function faint(S,k){if(k=='hosp'){if(S.hard){S.over={t:'Itt a vége',x:`A szervezeted feladta ${S.day+1} nap után. Juliska néni virágot hozott, Lajos levette a sapkáját.`};return}
+  const c=Math.min(Math.max(0,S.money),2800);pay(S,c);Object.assign(S.need,{food:60,water:70,energy:80,warm:80,health:55,clean:60});S.loc='home';S.ride='walk';S.bus=false;S.in=S.out=0;
+  skipDay(S);S.min=600;log(S,`Összeestél, mentő vitt be. Másnap délelőtt értél haza, a kezelés ${ft(c)}.`,'bad')}
+ else{S.need.energy=32;S.need.mood=clamp(S.need.mood-18);S.need.health=clamp(S.need.health-10);const m=S.min+300;if(m>=1440){S.min=m-1440;newDay(S)}else S.min=m;log(S,'A kimerültségtől ott aludtál el, ahol voltál. Öt óra múlva ébredtél, minden csontod fáj.','bad')}}
+function skipDay(S){newDay(S)}
+
+// ---------- daily simulation ----------
+function newDay(S){
+ S.hist.push({i:r0(S.fin.in),o:r0(S.fin.out),m:r0(S.money)});if(S.hist.length>28)S.hist.shift();S.fin={in:0,out:0};
+ dayWorkers(S);S.day++;S.wx.shift();S.wx.push(genWx(S,S.day+2));const w=S.wx[0],s=season(S);
+ dayPlots(S,w);dayAnimals(S,w);
+ for(const i in S.inv){const p=ITEMS[i].per;if(p)add(S,i,-S.inv[i]*p*(has(S,'fridge')&&power(S)?.2:w.t<6?.4:1))}
+ for(const i in S.mk)S.mk[i]=clamp(S.mk[i]+rnd(S,-.06,.06)+(1-S.mk[i])*.08,.65,1.45);for(const i in S.sat)S.sat[i]*=.8;
+ if(s==1||s==2&&sday(S)<8)S.tree=Math.min(120,S.tree+14);if(s==3)S.tree=0;
+ S.proc=S.proc.filter(p=>{if(S.day<p.end)return true;for(const i in p.out)add(S,i,p.out[i]);log(S,`Elkészült: ${p.n}.`,'good');return false});
+ // car standing still
+ const c=S.car;if(c.p.batt)c.bat=clamp(c.bat-(w.t<0?5:1.2));
+ if(c.cool=='water'&&w.t-5<-3&&!has(S,'heater')&&c.p.block){c.cool=null;c.p.block.c=clamp(c.p.block.c-45);if(c.p.rad)c.p.rad.c=clamp(c.p.rad.c-50);log(S,'Szétfagyott a hűtővíz a Zsugában! Megrepedt a blokk és a hűtő. Fagyálló kellett volna.','bad')}
+ // jobs
+ S.jobs=S.jobs.filter(j=>{if(S.day<=j.dead)return true;rel(S,j.npc,-9);log(S,`Lejárt a vállalt munkád: ${j.n}. ${NPCS[j.npc].n} csalódott.`,'bad');return false});
+ S.board=S.board.filter(j=>S.day<j.exp);const nn=1+(S.rel.ocsi>=40?1:0)+(ch(S,.45)?1:0);for(let i=0;i<nn&&S.board.length<6;i++)genJob(S);
+ S.shop=S.shop.filter(j=>{if(S.day<=j.dead)return true;log(S,`${j.own} elvitte az autóját, mert nem készült el időre.`,'bad');return false});
+ if(has(S,'pit')&&has(S,'biz')&&S.shop.length<3&&ch(S,.72+lvl(S,'mech')*.02)){const h=ri(S,3,9),pc=ri(S,4,28)*100;S.shop.push({id:S.nj++,own:pick(S,['A pap','Feri bá unokája','A postás','Egy városi úr','Marika sógora','A focicsapat','Egy eltévedt turista']),prob:pick(S,['kopog a motor','nem fog a fék','folyik az olaj','elment a kuplung','nem megy fel a dombra','füstöl, de nem ott, ahol kéne']),h,done:0,pc,paid:false,pay:pc+h*(330+lvl(S,'mech')*22),dead:S.day+ri(S,3,7)});log(S,'Autót hoztak a műhelybe.')}
+ if(S.day%3==0)genUsed(S);
+ dayBills(S);S.sus=Math.max(0,S.sus-2.2);if(S.licBan>0&&--S.licBan==0)log(S,'Lejárt az eltiltásod, újra vizsgázhatsz a városban.');
+ if(S.day==YLEN*year(S)-YLEN&&S.day>0)S.ev.push({id:'yearend'});
+ if(sday(S)==10)log(S,'Két nap múlva Rozsda-rali a városban.','good');if(S.day==SLEN*3-7)log(S,'Egy hét múlva itt a tél. Tűzifa, kabát, fagyálló, téli olaj.','bad');
+ if(s==3&&w.t<-7)log(S,`Kemény hideg jön, ma ${w.t} fok körül lesz.`,'bad');
+ // police raid or random event
+ if((inv(S,'moon')>0||has(S,'still'))&&S.sus>45&&ch(S,(S.sus-35)/130)){if(S.rel.lajos>=40&&!S.warned){S.warned=1;log(S,'Lajos odasúgta: „Holnap körülnézünk nálad. Én nem szóltam.”','bad')}else{S.warned=0;S.ev.push({id:'raid'})}}
+ else if(S.day>1&&ch(S,.3)){const l=Object.keys(EVENTS).filter(k=>EVENTS[k].w&&(!EVENTS[k].if||EVENTS[k].if(S))&&S.lastEv!=k);if(l.length){const k=pick(S,l);S.lastEv=k;S.ev.push({id:k})}}
+ if(S.rel.juli>=40&&ch(S,.25)){add(S,'jam',1);add(S,'bread',1);log(S,'Juliska néni friss kenyeret és lekvárt hagyott a kapuban.','good')}
+ if(S.rel.feri>=75)S.plots.forEach(p=>{if(!p.c&&!p.till&&w.t>0)p.till=true})}
+function dayPlots(S,w){const frost=w.t-5<-2;S.plots.forEach((p,i)=>{const foil=has(S,'foil')&&i<2;
+ if((w.k=='rain'||w.k=='storm')&&!foil)p.w=clamp(p.w+(w.k=='rain'?38:50));
+ if(has(S,'well')&&power(S)&&p.c)p.w=Math.max(p.w,62);
+ p.w=clamp(p.w-(p.c?CROPS[p.c].thirst*(season(S)==1?1.15:season(S)==3?.4:.85):6));
+ if(season(S)<3||foil)p.weed=clamp(p.weed+(p.c?7:4));
+ if(p.c){const c=CROPS[p.c];if(frost&&!c.hardy&&!foil){log(S,`Elfagyott a ${c.n.toLowerCase()} a(z) ${i+1}. parcellán.`,'bad');p.c=null;p.till=false;return}
+  if(p.w<8)p.hp-=14;else if(p.w>20)p.hp+=2;if(p.weed>70)p.hp-=5;p.hp=clamp(p.hp);
+  if(p.hp<=0){log(S,`Kiszáradt a ${c.n.toLowerCase()} a(z) ${i+1}. parcellán.`,'bad');p.c=null;p.till=false;return}
+  const was=p.g>=c.days;p.g+=(p.w>12?1:.35)*(p.weed>60?.75:1)*(frost&&!foil?.6:1);if(!was&&p.g>=c.days)log(S,`Beérett: ${c.n.toLowerCase()} (${i+1}. parcella).`,'good')}})}
+function feedNeed(S){let f=0;for(const a in S.ani)f+=S.ani[a].n*ANIMALS[a].feed;return f}
+function dayAnimals(S,w){const s=season(S),fed=S.fedDay==S.day-1,A=S.ani;
+ for(const a in A){const x=A[a];if(!x.n)continue;if(a=='bee'){if(s<2&&w.k!='storm')S.honey=(S.honey||0)+x.n*.42;continue}
+  x.h=clamp(x.h+(fed?5:-16)-(w.t<-5&&!has(S,'barn')?6:0));if(x.h<=0){x.n--;x.h=45;log(S,`Elpusztult egy ${ANIMALS[a].n.toLowerCase()}. Éhezett vagy megfagyott.`,'bad')}
+  if(a=='hen')S.eggs=(S.eggs||0)+Math.floor(x.n*(s==3?.4:.78)*x.h/100+rnd(S));
+  if(a=='cow')S.milk=Math.min(x.n*24,(S.milk||0)+x.n*11*x.h/100);if(a=='pig'&&fed)x.age++}}
+function dayBills(S){if(S.day>0&&S.day%14==0){let e=380+(has(S,'fridge')?210:0)+(has(S,'tv')?60:0)+(has(S,'bath')?220:0)+(has(S,'well')?180:0)+(has(S,'heater')&&season(S)==3?240:0);
+  S.bills.push({n:'Villanyszámla',a:e,due:S.day+7,k:'p'},{n:'Községi adó',a:260+S.plots.length*60+(has(S,'biz')?500:0),due:S.day+7,k:'t'});if(S.loan>0){const a=Math.min(3200,S.loan*1.03);S.bills.push({n:'Hiteltörlesztés',a:r0(a),due:S.day+7,k:'l'});S.loan*=1.012}log(S,'Megjöttek a számlák. Egy heted van befizetni a községházán vagy a városban.')}
+ const g=S.rel.iren>=40?7:0;S.bills=S.bills.filter(b=>{if(S.day==b.due+1+g){b.a=r0(b.a*1.12);b.late=1;log(S,`Késedelem: ${b.n}, 12% pótlék.`,'bad')}
+  if(S.day==b.due+9+g){if(b.k=='p'){S.cut=true;log(S,'Kikapcsolták az áramot. Fizesd be a villanyszámlát.','bad')}if(b.k=='l'){S.miss++;if(S.miss>=3)S.ev.push({id:'evict'});else log(S,`A takarék felszólítást küldött (${S.miss}/3). A harmadiknál végrehajtás jön.`,'bad')}}return true})}
+function genJob(S){const r=rnd(S),n=pick(S,['juli','mari','ocsi','iren','bela','feri']),L=NPCS[n].loc,w=x=>NPCS[n].n+': '+x;let j;
+ if(r<.28){const q=ri(S,3,season(S)==3||season(S)==2?16:9);j={t:'item',i:'wood',q,n:w(`${q} köteg tűzifa`),pay:q*125+80,d:ri(S,4,8)}}
+ else if(r<.46){const i=pick(S,[['egg','potato','milk'],['tomato','pepper','egg','fruit'],['potato','cabbage','mush','corn'],['potato','pickle','egg','jam']][season(S)]),q=r0(ri(S,5,14)*Math.max(1,30/ITEMS[i].p)/2)+3;j={t:'item',i,q,n:w(`${q} ${ITEMS[i].u} ${ITEMS[i].n.toLowerCase()}`),pay:q*ITEMS[i].p*1.45+60,d:ri(S,5,10)}}
+ else if(r<.68){const q=pick(S,[25,40,55,80,160,320,600]);j={t:'haul',kg:q,got:false,n:w(`${q} kg áru a városból`),pay:260+q*4.6,d:ri(S,3,6)}}
+ else if(r<.84){const h=ri(S,2,4);j={t:'work',h,ef:2,n:w(pick(S,['kaszálás','kútásás','tetőcserép felhordása','pincetakarítás','kerítésfestés'])+`, ${h} óra`),pay:h*195+60,d:ri(S,3,6)}}
+ else{j={t:'septic',n:w('emésztő szippantása'),pay:ri(S,17,25)*100,d:ri(S,4,9)}}
+ S.board.push({...j,pay:r0(j.pay/10)*10,id:S.nj++,npc:n,loc:L,exp:S.day+4})}
+function dayWorkers(S){for(const id in S.work){const t=S.work[id],W=WORKERS[id],k=W.s[t]||0;const wage=t=='none'?W.wage/2:W.wage;
+ if(S.money<wage){log(S,`${W.n} nem kapta meg a bérét, és felmondott.`,'bad');delete S.work[id];continue}
+ if(ch(S,W.abs*(S.day%7==0?2:1))){log(S,`${W.n} ma nem jött be. Bért sem kap.`);continue}pay(S,wage);if(t=='none')continue;
+ let m='';
+ if(t=='wood'){const q=r0(rnd(S,9,13)*k*(has(S,'saw')?1.7:1));add(S,'wood',q);m=`${q} köteg fát vágott`}
+ if(t=='gather'){const s=season(S),q=rnd(S,.8,1.3)*k;if(s==0||s==2){add(S,'mush',r0(6*q));m=`${r0(6*q)} kg gombát hozott`}else if(s==1){const f=Math.min(S.tree,r0(34*q));S.tree-=f;add(S,'fruit',f);m=`${f} kg gyümölcsöt szedett`}else{add(S,'scrap',r0(55*q));m=`${r0(55*q)} kg vasat gyűjtött`}}
+ if(t=='animal'){m='ellátta a jószágot'+(feedAll(S)?'':', de nem volt elég takarmány');collect(S)}
+ if(t=='farm'){let c=Math.ceil(3*k),d=0;S.plots.forEach((p,i)=>{if(c<=0)return;const a=p.c;let did=false;if(a&&p.g>=CROPS[a].days){harvest(S,i,true);did=true;p.next=a}
+   if(!p.c&&p.next&&canSow(S,p.next,i)&&S.money>CROPS[p.next].seed+1500){p.till=true;pay(S,CROPS[p.next].seed);sow(p,p.next);did=true}
+   if(p.c&&p.w<45){p.w=80;did=true}if(p.c&&p.weed>30){p.weed=5;did=true}if(did){c--;d++}});m=`${d} parcellán dolgozott`}
+ if(t=='mech'){let h=5*k;const n=h;for(const j of S.shop){if(!j.paid){if(S.money<j.pc)continue;pay(S,j.pc);j.paid=true}const x=Math.min(h,j.h-j.done);j.done+=x;h-=x}finishShop(S);m=n==h?'nem talált munkát a műhelyben':`${fq(n-h)} órát szerelt`}
+ if(t=='sell'){if(!has(S,'stall')){m='nem árulhatott, mert nincs standengedély'}else{let kg=S.veh.van?420:S.veh.moped?110:60,v=0;for(const i of Object.keys(S.mark)){if(!S.mark[i]||!ITEMS[i].sell?.town)continue;const q=Math.min(inv(S,i),Math.floor(kg/ITEMS[i].w),Math.max(1,Math.floor(5200/ITEMS[i].p*k)));if(q<=0)continue;kg-=q*ITEMS[i].w;v+=doSell(S,i,q,'town')}m=v?`${ft(v)} árut adott el a piacon`:'nem volt mit árulnia (jelöld ki a Tárgyhasználat menüben)'}}
+ log(S,`${W.n} ${m}.`)}}
+function finishShop(S){S.shop=S.shop.filter(j=>{if(j.done<j.h-.01)return true;earn(S,j.pay);S.st.jobs++;log(S,`Kész a javítás: ${j.own} fizetett ${ft(j.pay)}-ot.`,'good');return false})}
+function feedAll(S){const f=feedNeed(S);let c=inv(S,'feed');if(c+inv(S,'corn')<f)return false;const a=Math.min(c,f);add(S,'feed',-a);if(f>a)add(S,'corn',-(f-a));S.fedDay=S.day;return true}
+function collect(S){const o=[];if(S.eggs>=1){add(S,'egg',S.eggs);o.push(S.eggs+' tojás');S.eggs=0}if(S.milk>=1){const m=Math.floor(S.milk);add(S,'milk',m);o.push(m+' l tej');S.milk=0}if(S.honey>=1){const m=Math.floor(S.honey);add(S,'honey',m);o.push(m+' üveg méz');S.honey-=m}return o}
+const canSow=(S,c,i)=>CROPS[c].sow.includes(season(S))||has(S,'foil')&&i<2;
+function sow(p,c){Object.assign(p,{c,g:0,hp:100,till:true,w:Math.max(p.w,35),weed:5})}
+function harvest(S,i,auto){const p=S.plots[i],c=CROPS[p.c],q=Math.max(1,r0(c.y*(p.hp/100)*(.62+p.f/130)*(1+lvl(S,'farm')*.04)*(p.weed>60?.8:1)*rnd(S,.92,1.08)));add(S,p.c,q);if(!auto){xp(S,'farm',9);log(S,`Betakarítva: ${q} kg ${c.n.toLowerCase()}.`,'good')}p.f=clamp(p.f-16);p.c=null;p.till=false;return q}
+
+// ---------- travel ----------
+const dist=(a,b)=>a==b?0:Math.hypot(LOCS[a].x-LOCS[b].x,LOCS[a].y-LOCS[b].y)*1.15;
+const isOpen=(S,l)=>{const o=LOCS[l].open;return !o||hour(S)>=o[0]&&hour(S)<o[1]};
+function tripInfo(S,to,bus){const d=dist(S.loc,to),r=bus?'bus':S.ride,V=VEH[r];let v=V.v;const slip=S.wx[0].k=='snow'||season(S)==3;if(slip&&r!='walk')v*=r=='car'&&S.car.wt?.85:.7;
+ const f=V.use?d*V.use/100:0,tank=r=='car'?S.car.f:S.veh[r]?.f??0;let push=false;if(f>tank){push=true;v=4}
+ return {d,r,min:Math.max(r=='walk'?2:3,d/v*60+(bus?18:0)),f,push}}
+function travelWhy(S,to,bus){const t=tripInfo(S,to,bus);if(bus){if(S.ride!='walk'&&S.ride!='bike')return 'Nem hagyod itt a járművet';if(hour(S)<5||hour(S)>21)return 'Ilyenkor nem jár busz (5–21)';return S.money<90?'Nincs 90 Ft-od buszjegyre':''}
+ if(to=='town'||S.loc=='town'){if(S.bus||S.ride=='walk'||S.ride=='bike')return 'Túl messze van. Menj busszal!';if(t.push)return 'Nincs elég benzin'}
+ if(S.loc=='home'&&(S.ride=='car'||S.ride=='van')&&!S.lic)return 'Nincs jogosítványod';return ''}
+
+// ---------- events ----------
+const EVENTS={
+ raid:{t:'Kopognak. Lajos az, papírral.',x:S=>'„Bejelentés jött, hogy itt szagok vannak. Megnézhetem a fészert?”',c:[
+  ['Tessék, nézzen körül',S=>{const m=inv(S,'moon'),f=r0((has(S,'still')?3200:0)+m*160);if(!f)return 'Nem talált semmit. Elnézést kért.';add(S,'moon',-m);add(S,'mash',-inv(S,'mash'));S.sus=10;const g=f*(S.rel.lajos>=75?.5:1);pay(S,g);return `Elkobozta a hazait. Bírság: ${ft(g)}.`}],
+  ['Megkínálod kolbásszal és kávéval',S=>{add(S,'saus',-1);add(S,'coffee',-1);if(ch(S,.35+S.rel.lajos/140)){S.sus*=.5;rel(S,'lajos',8);return 'Lajos jóllakott, és csak a kertet nézte meg.'}rel(S,'lajos',-5);pay(S,2600);S.sus=25;add(S,'moon',-inv(S,'moon')/2);return 'Megette, aztán felírt 2600 Ft-ra, és elvitte a készlet felét.'},S=>inv(S,'saus')>=1&&inv(S,'coffee')>=1],
+  ['Kiöntöd hátul, mielőtt beenged',S=>{add(S,'moon',-inv(S,'moon'));S.sus=15;S.need.mood=clamp(S.need.mood-20);return 'A tyúkok egész nap énekeltek. Bírság nincs, pálinka sincs.'}]]},
+ evict:{t:'Végrehajtó a kapuban',x:S=>'Harmadszor maradt el a törlesztés. „Vagy fizet, vagy viszünk valamit.”',c:[
+  ['Kifizeted az összes elmaradást',S=>{const a=S.bills.filter(b=>b.k=='l').reduce((s,b)=>s+b.a,0);pay(S,a);S.loan=Math.max(0,S.loan-a*.9);S.bills=S.bills.filter(b=>b.k!='l');S.miss=0;return `Kifizettél ${ft(a)}-ot, a végrehajtó továbbállt.`},S=>S.money>=S.bills.filter(b=>b.k=='l').reduce((s,b)=>s+b.a,0)],
+  ['Nincs miből. Vigyék, amit találnak',S=>{const v=['tractor','van','moped'].find(x=>S.veh[x]);S.bills=S.bills.filter(b=>b.k!='l');S.miss=1;if(v){delete S.veh[v];if(S.ride==v){S.ride='walk';S.loc='home'}S.loan=Math.max(0,S.loan-VEH[v].p*.45);return `Elvitték a járművedet: ${VEH[v].n.toLowerCase()}. Az ára felét jóváírták.`}if(S.hard){S.over={t:'Elárverezték a portát',x:'Nagyapa háza új tulajdonost kapott. A Zsugát elvitték vasnak.'};return ''}S.money=Math.min(S.money,200);for(const a in S.ani)S.ani[a].n=0;return 'Elvitték a jószágot és a készpénzed nagy részét. A ház megmaradt, egyelőre.'}]]},
+ yearend:{t:'Eltelt egy év',x:S=>`Megérted a tavaszt. Eddig ${ft(S.st.earned)} bevételed volt, ${S.st.jobs} munkát végeztél el, ${S.st.rally} ralin indultál és ${S.st.wins}-szer nyertél. Most ${ft(S.money)} van a zsebedben${S.loan>1?', a hitelből '+ft(S.loan)+' van hátra':', hitel nélkül'}.`,c:[['Jöhet a következő',S=>'Új év, ugyanaz a Zsuga.']]},
+ granny:{w:1,if:S=>S.rel.juli<90,t:'Juliska néni a kerítésnél',x:()=>'„Fiam, elvinnél a városba a rokonokhoz? Csak oda-vissza, meg egy kis várakozás.”',c:[
+  ['Elviszed',S=>{pass(S,200);S.need.mood=clamp(S.need.mood-6);rel(S,'juli',16);add(S,'jam',3);return 'Három óra történet a szomszédokról. Kaptál 3 üveg lekvárt, és a jóindulatát.'}],
+  ['Most nem érsz rá',S=>{rel(S,'juli',-10);if(has(S,'still')||inv(S,'moon')>0){S.sus=clamp(S.sus+14);return 'Megsértődött. Később Lajossal beszélgetett, és a fészered felé mutogatott.'}return 'Megsértődött, és ezt az egész utca tudja már.'}]]},
+ storm:{w:1,if:S=>S.wx[0].k=='storm'||S.wx[0].k=='snow',t:'Megbontotta a tetőt a szél',x:()=>'Három cserép hiányzik, és pont az ágyad fölött.',c:[
+  ['Megjavítod magad (2 óra)',S=>{pass(S,120,{ef:2,out:true});xp(S,'str',4);if(ch(S,.15)){S.need.health=clamp(S.need.health-18);return 'Kész, de a létra megcsúszott. Fáj az oldalad.'}return 'Kész, és nem is estél le.'}],
+  ['Fizetsz egy ácsnak (700 Ft)',S=>{pay(S,700);return 'Fél óra alatt megvolt, káromkodás nélkül.'},S=>S.money>=700],
+  ['Vödör alá, és jóvanazúgy',S=>{S.house.t-=6;S.need.mood=clamp(S.need.mood-12);return 'Egész éjjel csöpögött. Kihűlt a ház.'}]]},
+ fox:{w:1,if:S=>S.ani.hen.n>2,t:'Róka járt a tyúkólnál',x:()=>'Tollak mindenfelé, és a háló ki van rágva.',c:[
+  ['Megerősíted az ólat (400 Ft)',S=>{pay(S,400);S.ani.hen.n--;return 'Egy tyúk odaveszett, a többi biztonságban.'},S=>S.money>=400],
+  ['Megszámolod, ami maradt',S=>{const n=Math.min(S.ani.hen.n,ri(S,2,4));S.ani.hen.n-=n;return `${n} tyúk hiányzik.`}]]},
+ buyer:{w:1,if:S=>inv(S,'moon')>=3,t:'Idegen a kapuban',x:S=>'Városi rendszám, napszemüveg. „Hallottam, van itt hazai. Mind viszem, 650 forint litere.”',c:[
+  ['Eladod neki',S=>{const m=inv(S,'moon');add(S,'moon',-m);if(ch(S,.25)){const f=1500+m*90;pay(S,f);S.sus=clamp(S.sus+12);return `Vámos volt. Elvitte, és megbírságolt ${ft(f)}-ra.`}earn(S,m*650);S.sus=clamp(S.sus+8);return `Kifizetett ${ft(m*650)}-ot, és elhajtott.`}],
+  ['„Itt nincs ilyesmi, uram”',S=>'Vállat vont, és továbbment Feri báékhoz.']]},
+ ghost:{w:1,if:S=>S.shed.length>0||S.stock.length<4,t:'Találtál egy levelet',x:()=>'Nagyapa írása a fészer ajtaja mögött: „A jobbik alkatrészeket nem a bontósnak adtam. A kút mellett, a deszka alatt.”',c:[['Megnézed (40 perc)',S=>{pass(S,40,{ef:1,out:true});const id=pick(S,['pump','alt','glass','chain','clutch']);S.stock.push({id,c:ri(S,62,84),q:0});return `Olajos rongyban: ${PARTS[id][0].toLowerCase()}. Köszi, öreg.`}]]},
+ wedding:{w:1,t:'Meghívó: lakodalom a faluban',x:()=>'Három nap zene, hatvan üveg bor. Borítékot illik vinni.',c:[
+  ['Elmész, 600 Ft a borítékban',S=>{pay(S,600);const l=S.loc;pass(S,300,{out:false});Object.assign(S.need,{mood:clamp(S.need.mood+45),food:100,water:90});S.alc+=1.1;for(const n in S.rel)rel(S,n,4);return 'Táncoltál Irénkével, énekeltél Lajossal. Mindenki jobban kedvel.'},S=>S.money>=600],
+  ['Dolgod van',S=>{rel(S,'ocsi',-4);return 'Ablakodból hallgattad a nótát.'}]]},
+ thief:{w:1,if:S=>inv(S,'wood')>12||inv(S,'scrap')>30,t:'Valaki járt az udvaron',x:()=>'Lábnyomok a sárban, a fészerajtó nyitva.',c:[
+  ['Feljelentést teszel',S=>{add(S,'wood',-inv(S,'wood')*.3);add(S,'scrap',-inv(S,'scrap')*.4);rel(S,'lajos',3);if(has(S,'still')){S.sus=clamp(S.sus+10);return 'Lajos felvette a jegyzőkönyvet. Közben hosszan nézte az üstöt.'}return 'Lajos felvette a jegyzőkönyvet. A fa egy része eltűnt.'}],
+  ['Este megvárod őket',S=>{pass(S,180,{out:true,ef:1});if(ch(S,.55)){rel(S,'ocsi',5);return 'Két kamasz volt. Visszahoztak mindent, és bocsánatot kértek.'}S.need.health=clamp(S.need.health-12);add(S,'wood',-inv(S,'wood')*.3);return 'Elbotlottál a gereblyében, ők meg elszaladtak a fával.'}]]},
+ sick:{w:1,if:S=>S.need.clean<35||S.need.warm<45||season(S)==3,t:'Lázad van',x:()=>'Ráz a hideg, a torkodban reszelő.',c:[
+  ['Gyógyszert veszel be',S=>{add(S,'med',-1);S.need.health=clamp(S.need.health-4);return 'Délre elmúlt.'},S=>inv(S,'med')>=1],
+  ['Egy pohár hazai, és takaró',S=>{add(S,'moon',-.2);S.alc+=.4;S.need.health=clamp(S.need.health-12);S.need.energy=clamp(S.need.energy-10);return 'Orvosilag vitatható. Kicsit jobb.'},S=>inv(S,'moon')>=.2],
+  ['Kibírod',S=>{S.need.health=clamp(S.need.health-26);S.need.energy=clamp(S.need.energy-25);return 'Kibírtad, de nagyon megviselt.'}]]},
+ market:{w:1,t:'Hír a rádióban',x:S=>{S.evi=S.evi||pick(S,['potato','cheese','honey','wheat','saus','wood','egg','cabbage']);return `Hiány van a városban: ${ITEMS[S.evi].n.toLowerCase()}. Felment az ára.`},c:[['Jó tudni',S=>{const i=S.evi||'cheese';S.mk[i]=1.45;S.sat[i]=0;S.evi=null;return `${ITEMS[i].n}: 45%-kal az alapár fölött.`}]]},
+ boar:{w:1,if:S=>S.plots.some(p=>p.c),t:'Vaddisznók a kertben',x:()=>'Három nagy és öt kicsi, és nem sietnek.',c:[
+  ['Kizavarod őket fazékkal és fedővel',S=>{if(ch(S,.6)){const p=S.plots.find(p=>p.c);p.hp=clamp(p.hp-12);return 'Elmentek. Egy sor odalett.'}S.need.health=clamp(S.need.health-15);const p=S.plots.find(p=>p.c);p.hp=clamp(p.hp-30);return 'A kan nem értékelte. Te a diófán vártad meg, míg jóllaknak.'}],
+  ['Megvárod, míg elmennek',S=>{S.plots.forEach(p=>{if(p.c)p.hp=clamp(p.hp-28,5)});return 'Alaposan feltúrták a kertet.'}]]},
+ letter:{w:1,if:S=>S.day>6,t:'Boríték a postaládában',x:()=>'Egy régi barát: „Emlékszel a kölcsönre? Na, itt van. Bocs, hogy tizenegy év volt.”',c:[['Elteszed',S=>{const v=ri(S,6,16)*100;earn(S,v);S.need.mood=clamp(S.need.mood+10);return `${ft(v)} készpénz, és egy képeslap a Balatonról.`}]]},
+ stop:{t:'Lajos kitartja a tárcsát',x:S=>`„Jó napot. Iratokat.” ${S.alc>.2?'Szippant egyet a levegőbe. ':''}${S.ride=='car'&&S.car.insp<S.day?'Megnézi a hiányzó műszaki matricát.':''}`,c:[
+  ['Odaadod az iratokat',S=>{let f=0,o=[];if(S.alc>.2){f+=3500;S.lic=false;S.licBan=7;o.push('ittas vezetés, elvette a jogosítványt 7 napra')}if(S.ride=='car'&&S.car.insp<S.day){f+=1800;o.push('nincs érvényes műszaki')}if(!f)return 'Minden rendben. „Jó utat, és lassabban a templomnál.”';f*=S.rel.lajos>=75?.5:1;pay(S,f);return `${o.join('; ')}. Bírság: ${ft(f)}.`}],
+  ['Panaszkodsz neki az életről',S=>{if(ch(S,.2+S.rel.lajos/130)){rel(S,'lajos',3);return 'Bólogatott, aztán intett, hogy menj.'}const f=S.alc>.2?5000:S.ride=='car'&&S.car.insp<S.day?2600:400;pay(S,f);rel(S,'lajos',-4);if(S.alc>.2){S.lic=false;S.licBan=7}return `Nem hatotta meg. Bírság: ${ft(f)}.`}]]},
+ breakdown:{t:'Lerobbantál az út szélén',x:S=>`${VEH[S.ride].n}: köhögés, csend, gőz. A legközelebbi ház két kilométerre van.`,c:[
+  ['Megpróbálod megjavítani (1 óra)',S=>{pass(S,60,{ef:1,out:true});xp(S,'mech',6);if(ch(S,.35+lvl(S,'mech')*.09+(has(S,'tools')?.15:0))){fixRide(S,14);return 'Drót, szigszalag, imádság. Megy.'}pass(S,50,{ef:2,out:true});fixRide(S,6);return 'Csak egy órányi tolás után kapott rá.'}],
+  ['Béla hazavontat (900 Ft)',S=>{pay(S,900);fixRide(S,8);arrive(S,'home');return 'Béla végig a saját autójáról mesélt.'}]]}
+};
+function fixRide(S,v){if(S.ride=='car'){for(const p in S.car.p)S.car.p[p].c=Math.max(S.car.p[p].c,v)}else if(S.veh[S.ride])S.veh[S.ride].c=clamp(S.veh[S.ride].c+v)}
+function arrive(S,to){S.loc=to;if(to=='home'){S.in=S.out=0;S.bus=false}}
+
+// ---------- commands: [minutes, why-not, effect, effort, options] ----------
+const N=(S,k,v)=>{S.need[k]=clamp(S.need[k]+v)};
+const at=l=>S=>S.loc==l?(isOpen(S,l)?'':`Zárva (${LOCS[l].open[0]}–${LOCS[l].open[1]})`):`Ehhez itt kell lenned: ${LOCS[l].n}`;
+const atHome=at('home'),all=(...f)=>(S,a)=>{for(const g of f){const r=g(S,a);if(r)return r}return ''};
+const cost=f=>(S,a)=>{const c=typeof f=='function'?f(S,a):f;return S.money<c?`Nincs elég pénzed (${ft(c)})`:''};
+const tired=S=>S.need.energy<8?'Túl fáradt vagy hozzá':'';
+const needs=o=>S=>{for(const i in o)if(inv(S,i)<o[i])return `Hiányzik: ${fq(o[i])} ${ITEMS[i].u} ${ITEMS[i].n.toLowerCase()}`;return ''};
+const plotT=(S,m)=>m*(S.veh.tractor&&S.veh.tractor.f>=1?.3:1)*(1-lvl(S,'farm')*.04);
+const snow=S=>season(S)==3?'Fagyott a föld':'';
+const ACT={
+ go:[(S,a)=>tripInfo(S,a.to,a.bus).min,(S,a)=>travelWhy(S,a.to,a.bus),null,0],
+ ride:[(S,a)=>1,(S,a)=>S.loc!='home'?'Járművet otthon válthatsz':a!='walk'&&a!='car'&&!S.veh[a]?'Nincs ilyen járműved':a=='car'?carWhy(S):'',(S,a)=>{S.ride=a},0],
+ wait:[(S,a)=>a,()=>'',S=>{N(S,'energy',1)},0],
+ sleep:[S=>clamp((100-S.need.energy)/13.5*60,120,600),all(atHome,S=>S.need.energy>88?'Nem vagy álmos':''),S=>{N(S,'mood',6);log(S,S.need.warm<25?'Rosszul aludtál, hideg volt a házban.':'Kipihented magad.')},0,{sleep:true}],
+ eat:[(S,a)=>10,(S,a)=>inv(S,a)<1?'Nincs ilyened':S.need.food>94?'Tele vagy':'',(S,a)=>{const n=ITEMS[a].eat;const q=Math.min(inv(S,a),Math.max(1,n<15?Math.floor(24/n):1));add(S,a,-q);N(S,'food',n*q);if(a=='milk')N(S,'water',18);log(S,`Megettél: ${q} ${ITEMS[a].u} ${ITEMS[a].n.toLowerCase()}.`)},0],
+ drink:[()=>5,all(S=>['home','neigh','farm','hall'].includes(S.loc)?'':'Itt nincs kút'),S=>{N(S,'water',70)},0],
+ coffee:[()=>10,needs({coffee:1}),S=>{add(S,'coffee',-1);N(S,'energy',13);N(S,'mood',4);N(S,'water',4);log(S,'Erős, keserű, működik.')},0],
+ beer:[()=>25,needs({beer:1}),S=>{add(S,'beer',-1);N(S,'mood',11);N(S,'water',12);S.alc+=.25;log(S,'Egy sör a tornácon.')},0],
+ med:[()=>5,all(needs({med:1}),S=>S.need.health>90?'Egészséges vagy':''),S=>{add(S,'med',-1);N(S,'health',30);log(S,'Bevetted a gyógyszert.')},0],
+ cook:[(S,a)=>RECIPES[a].min*(1-lvl(S,'cook')*.04),(S,a)=>atHome(S)||needs(RECIPES[a].in)(S)||(RECIPES[a].day&&S.proc.length>=4?'Nincs több szabad edényed (4 folyamat)':''),(S,a)=>{const r=RECIPES[a];for(const i in r.in)add(S,i,-r.in[i]);const m=1+lvl(S,'cook')*.05;xp(S,'cook',r.eat?4:8);
+  if(r.eat){N(S,'food',r.eat*m);N(S,'mood',r.mood);N(S,'water',8);log(S,`${r.n}: jóllaktál.`,'good')}else{const o={};for(const i in r.out)o[i]=r0(r.out[i]*(i=='mash'?1:m));if(r.day){S.proc.push({n:r.n,end:S.day+r.day,out:o});log(S,`${r.n} elindítva, ${r.day} nap múlva kész.`)}else{for(const i in o)add(S,i,o[i]);log(S,`${r.n}: `+Object.keys(o).map(i=>`${o[i]} ${ITEMS[i].u} ${ITEMS[i].n.toLowerCase()}`).join(', ')+'.','good')}}},.5],
+ fire:[()=>8,all(atHome,needs({wood:1}),S=>S.house.fire>14?'Tele a kályha':''),S=>{const n=Math.min(2,Math.floor(inv(S,'wood')));add(S,'wood',-n);S.house.fire+=n*(has(S,'stove')?6:3.4);log(S,`Megraktad a kályhát ${n} köteg fával.`)},.5],
+ wash:[S=>has(S,'bath')&&power(S)?15:30,all(atHome,S=>S.need.clean>93?'Tiszta vagy':''),S=>{const b=has(S,'bath')&&power(S);N(S,'clean',100);N(S,'mood',b?9:1);if(!b&&S.house.t<15)N(S,'warm',-25);log(S,b?'Forró fürdő. Ez az élet.':'Lavór, szappan, hideg víz.')},0],
+ tv:[()=>90,all(atHome,S=>!has(S,'tv')?'Nincs tévéd':!power(S)?'Nincs áram':''),S=>{N(S,'mood',19);N(S,'energy',2);log(S,'Egy csatorna, de az jó.')},0],
+ shed:[()=>70,all(atHome,tired,S=>S.shedN>=8?'Mindent átforgattál már':''),S=>{S.shedN++;S.goals.shed=S.goals.shed||0;S.f_shed=1;if(S.shed.length&&ch(S,.82)){const id=S.shed.splice(Math.floor(rnd(S)*S.shed.length),1)[0];S.stock.push({id,c:ri(S,38,74),q:0});log(S,`Megtaláltad a ponyva alatt: ${PARTS[id][0].toLowerCase()}! A garázs polcára tetted.`,'good')}else{const q=ri(S,10,26);add(S,'scrap',q);log(S,`Csak ${q} kg ócskavasat találtál.`)}},1],
+ // farm
+ till:[(S)=>plotT(S,100),(S,i)=>atHome(S)||tired(S)||snow(S)||(S.plots[i].c?'Van rajta növény':S.plots[i].till?'Fel van ásva':''),(S,i)=>{S.plots[i].till=true;S.plots[i].weed=0;xp(S,'farm',4);xp(S,'str',3);if(S.veh.tractor?.f>=1)S.veh.tractor.f-=1;log(S,`Felástad a(z) ${i+1}. parcellát.`)},2,{out:true}],
+ sow:[S=>plotT(S,40),(S,a)=>atHome(S)||(!S.plots[a.i].till?'Előbb fel kell ásni':S.plots[a.i].c?'Már be van vetve':!canSow(S,a.c,a.i)?`Vetése: ${CROPS[a.c].sow.map(x=>SEASONS[x].toLowerCase()).join(', ')}`:'')||cost((S,a)=>CROPS[a.c].seed)(S,a),(S,a)=>{pay(S,CROPS[a.c].seed);sow(S.plots[a.i],a.c);S.plots[a.i].next=a.c;S.f_sow=1;xp(S,'farm',4);log(S,`Elvetve: ${CROPS[a.c].n.toLowerCase()}. Nagyjából ${CROPS[a.c].days} nap múlva érik.`)},1,{out:true}],
+ water:[S=>Math.max(15,S.plots.filter(p=>p.c&&p.w<70).length*18),S=>atHome(S)||tired(S)||(S.plots.some(p=>p.c&&p.w<70)?'':'Egyik sem szomjas'),S=>{S.plots.forEach(p=>{if(p.c)p.w=Math.max(p.w,92)});xp(S,'farm',2);log(S,'Meglocsoltad a parcellákat.')},1,{out:true}],
+ weed:[S=>Math.max(20,S.plots.filter(p=>p.weed>15&&p.c).length*32),S=>atHome(S)||tired(S)||(S.plots.some(p=>p.c&&p.weed>15)?'':'Nincs mit kapálni'),S=>{S.plots.forEach(p=>{if(p.c)p.weed=0});xp(S,'farm',3);log(S,'Kigyomláltál mindent.')},1.5,{out:true}],
+ fert:[()=>20,(S,i)=>atHome(S)||needs({fert:1})(S)||(S.plots[i].f>90?'Dús a talaj':''),(S,i)=>{add(S,'fert',-1);S.plots[i].f=clamp(S.plots[i].f+38);log(S,'Kiszórtad a műtrágyát.')},1,{out:true}],
+ reap:[S=>plotT(S,70),(S,i)=>atHome(S)||tired(S)||(!S.plots[i].c?'Üres':S.plots[i].g<CROPS[S.plots[i].c].days?'Még nem érett':''),(S,i)=>harvest(S,i),2,{out:true}],
+ plot:[()=>30,all(S=>S.loc=='hall'||S.loc=='farm'?'':'Földet a községházán vagy Feri bánál vehetsz',S=>S.plots.length>=8?'Nincs több eladó föld':'',cost(S=>plotPrice(S))),S=>{pay(S,plotPrice(S));S.plots.push({c:null,g:0,w:40,weed:60,f:70,hp:100,till:false});log(S,'Vettél egy új parcellát a kert végében.','good')},0],
+ pick:[()=>60,all(atHome,tired,S=>S.tree<3?(season(S)==1?'Holnapra érik újabb adag':'Nyáron és kora ősszel terem'):''),S=>{const q=Math.min(S.tree,r0(22+lvl(S,'farm')*2));S.tree-=q;add(S,'fruit',q);xp(S,'farm',2);log(S,`Szedtél ${q} kg szilvát és barackot.`)},1,{out:true}],
+ // animals
+ feed:[S=>12+Object.values(S.ani).reduce((a,x)=>a+x.n,0)*2,all(atHome,S=>S.fedDay==S.day?'Ma már ettek':feedNeed(S)==0?'Nincs jószágod':inv(S,'feed')+inv(S,'corn')<feedNeed(S)?`Kell ${fq(feedNeed(S))} kg takarmány vagy kukorica`:''),S=>{feedAll(S);const o=collect(S);xp(S,'farm',2);log(S,'Megetetted a jószágot.'+(o.length?' Begyűjtve: '+o.join(', ')+'.':''))},1,{out:true}],
+ coll:[()=>15,all(atHome,S=>S.eggs>=1||S.milk>=1||S.honey>=1?'':'Nincs mit begyűjteni'),S=>log(S,'Begyűjtve: '+collect(S).join(', ')+'.'),.5,{out:true}],
+ anim:[()=>20,(S,a)=>at('farm')(S)||(ANIMALS[a].up&&!has(S,ANIMALS[a].up)?'Istálló kell hozzá':S.ani[a].n>=ANIMALS[a].max?'Nincs több helyed':'')||cost((S,a)=>ANIMALS[a].p)(S,a),(S,a)=>{pay(S,ANIMALS[a].p);const x=S.ani[a];x.age=x.n?r0(x.age*x.n/(x.n+1)):0;x.n++;x.h=Math.max(x.h,75);log(S,`Vettél egy ${{hen:'tyúkot',pig:'malacot',cow:'tehenet',bee:'méhcsaládot'}[a]}. Feri bá hazaszállítja.`)},0],
+ pig:[()=>300,all(atHome,tired,S=>!S.ani.pig.n?'Nincs disznód':S.ani.pig.age<20?`Még sovány (${S.ani.pig.age}/20 nap)`:temp(S)>9?'Túl meleg van, megromlana (9 fok alatt)':''),S=>{const x=S.ani.pig,k=clamp(x.age/28,.7,1.35),a=r0(26*k*(has(S,'smoke')?1.4:1)),b=r0(24*k);x.n--;add(S,'saus',a);add(S,'bacon',b);N(S,'mood',12);xp(S,'cook',14);for(const n of ['juli','ocsi','feri'])rel(S,n,3);log(S,`Disznóvágás: ${a} kg kolbász, ${b} kg szalonna. Az egész utca segített.`,'good')},2],
+ still:[()=>210,all(atHome,S=>!has(S,'still')?'Nincs üstöd':'',needs({mash:30,wood:1})),S=>{const q=Math.min(40,inv(S,'mash')),o=r0(q*.11*(1+lvl(S,'cook')*.05)*10)/10;add(S,'mash',-q);add(S,'wood',-1);add(S,'moon',o);S.st.moon+=o;S.sus=clamp(S.sus+o*(S.rel.juli>=75?1.4:2.8)*(isDark(S)?.6:1));xp(S,'cook',12);log(S,`Lecsorgott ${fq(o)} liter hazai. ${isDark(S)?'Sötétben kevesebben érezték.':'A fél falu érezte.'}`,'good')},.7],
+ legal:[()=>150,all(at('town'),needs({mash:30}),S=>freeOut(S)<inv(S,'mash')*.75?'Ekkora cefréhez nagyobb jármű kell':'',cost(S=>inv(S,'mash')*9)),S=>{const q=inv(S,'mash'),o=r0(q*.12*10)/10;pay(S,q*9);S.out+=q*.75;add(S,'mash',-q);add(S,'pal',o);xp(S,'cook',8);log(S,`A bérfőzdében ${fq(o)} liter zárjegyes pálinkát kaptál.`,'good')},0],
+ // gathering
+ chop:[()=>60,all(S=>S.loc=='forest'?'':'Ezt az erdőben teheted',tired),S=>{const q=r0((3.4+lvl(S,'str')*.45)*(has(S,'saw')?2.5:1)*rnd(S,.85,1.15));S.pile+=q;xp(S,'str',6);log(S,`Kivágtál és felhasogattál ${q} köteget. A rakás: ${S.pile}.`)},2.6],
+ load:[S=>5+Math.min(S.pile,Math.floor(freeIn(S)/20))*1.2,all(S=>S.loc=='forest'?'':'Ezt az erdőben teheted',S=>S.pile<1?'Nincs kivágott fa':freeIn(S)<20?'Tele vagy, vidd haza':''),S=>{const q=Math.min(S.pile,Math.floor(freeIn(S)/20));S.pile-=q;S.in+=q*20;add(S,'wood',q);log(S,`Felpakoltál ${q} köteg fát. ${S.pile?S.pile+' maradt a rakásban.':''}`)},1.5],
+ forage:[()=>75,all(S=>S.loc=='forest'?'':'Ezt az erdőben teheted',tired,S=>freeIn(S)<4?'Nincs több helyed':''),S=>{const s=season(S);if((s==0||s==2)&&ch(S,.8)){const q=r0(rnd(S,1.6,4.2)*(1+lvl(S,'farm')*.05)*(S.wx[0].k=='rain'?1.5:1));add(S,'mush',q);S.in+=q;log(S,`${q} kg gomba. Irénke unokatestvére szerint ehető.`,'good')}else if(s==1&&ch(S,.8)){const q=ri(S,4,8);add(S,'fruit',q);S.in+=q;log(S,`${q} kg erdei szeder és som.`,'good')}else{const q=Math.min(freeIn(S),ri(S,12,30));add(S,'scrap',q);S.in+=q;log(S,`Egy árokban ${r0(q)} kg ócskavasat találtál.`,'good')}N(S,'mood',3)},1],
+ fish:[()=>120,all(S=>S.loc=='lake'?'':'Ezt a tónál teheted',S=>freeIn(S)<2?'Nincs több helyed':''),S=>{const q=r0(rnd(S,0,3.2)*(has(S,'rod')?2:1)*(isDark(S)||hour(S)<9?1.4:1)*(season(S)==3?.7:1));N(S,'mood',15);if(q){add(S,'fish',q);S.in+=q;log(S,`Fogtál ${q} kg halat.`,'good')}else log(S,'Semmi. De legalább csend volt.')},.2],
+ swim:[()=>40,all(S=>S.loc=='lake'?'':'Ezt a tónál teheted',S=>temp(S)<18?'Hideg a víz':''),S=>{N(S,'clean',60);N(S,'mood',16);log(S,'Úsztál egyet.')},.8],
+ // trade
+ buy:[()=>2,(S,a)=>isOpen(S,S.loc)?(!buyPrice(S,a.i)?'Itt nem kapható':freeIn(S)<ITEMS[a.i].w*a.q?`Nem fér fel (szabad: ${r0(freeIn(S))} kg)`:S.money<buyPrice(S,a.i)*a.q?'Nincs elég pénzed':''):'Zárva',(S,a)=>{const p=buyPrice(S,a.i)*a.q;pay(S,p);S.in+=ITEMS[a.i].w*a.q;add(S,a.i,a.q);log(S,`Vettél: ${a.q} ${ITEMS[a.i].u} ${ITEMS[a.i].n.toLowerCase()}, ${ft(p)}.`)},0],
+ sell:[()=>4,(S,a)=>isOpen(S,S.loc)?(inv(S,a.i)<=0?'Nincs ilyened':Math.min(a.q,inv(S,a.i))*ITEMS[a.i].w>freeOut(S)+.01?'Ennyit nem hoztál magaddal':''):'Zárva',(S,a)=>{const q=Math.min(a.q,inv(S,a.i)),v=doSell(S,a.i,q,S.loc);S.out+=q*ITEMS[a.i].w;xp(S,'trade',Math.min(8,v/220));if(a.i=='moon')S.sus=clamp(S.sus+q*.8);log(S,`Eladtál: ${fq(q)} ${ITEMS[a.i].u} ${ITEMS[a.i].n.toLowerCase()}, ${ft(v)}.`,'good')},0],
+ fuel:[()=>6,(S,a)=>['shop','town'].includes(S.loc)?(isOpen(S,S.loc)?(!VEH[S.ride].tank||S.bus?'Nem motoros járművel jöttél':tankF(S)>VEH[S.ride].tank-.5?'Tele van':S.money<80?'Nincs elég pénzed':''):'Zárva'):'Nincs itt benzinkút',S=>{const p=62*(S.loc=='shop'?1.03:1),q=Math.min(VEH[S.ride].tank-tankF(S),S.money/p);pay(S,q*p);setF(S,S.ride,q);log(S,`Tankoltál ${fq(q)} litert, ${ft(q*p)}.`)},0],
+ pour:[()=>5,(S,a)=>atHome(S)||needs({gas:1})(S)||(a!='car'&&!S.veh[a]?'Nincs ilyen':''),(S,a)=>{const fr=VEH[a].tank-(a=='car'?S.car.f:S.veh[a].f),q=Math.min(fr,inv(S,'gas'));add(S,'gas',-q);setF(S,a,q);log(S,`Betöltöttél ${fq(q)} liter benzint: ${VEH[a].n}.`)},0],
+ vbuy:[()=>40,(S,a)=>at(a=='bike'?'shop':'junk')(S)||(S.veh[a]?'Már van':'')||cost(vPrice)(S,a),(S,a)=>{pay(S,vPrice(S,a));S.veh[a]={c:ri(S,48,70),f:a=='bike'?0:3};log(S,`Tiéd a következő: ${VEH[a].n.toLowerCase()}. Béla hazavitte a portára, ott ülhetsz rá.`,'good')},0],
+ vfix:[S=>90*mechSpeed(S),(S,a)=>atHome(S)||(S.veh[a].c>92?'Jó állapotban van':'')||cost(vFix)(S,a),(S,a)=>{pay(S,vFix(S,a));S.veh[a].c=clamp(S.veh[a].c+30+lvl(S,'mech')*4);xp(S,'mech',6);log(S,`Megszervizelve: ${VEH[a].n.toLowerCase()}.`)},1],
+ up:[(S,a)=>UPS[a].min||15,(S,a)=>has(S,a)?'Megvan':at(UPS[a].at)(S)||(UPS[a].min?tired(S):'')||cost(upPrice)(S,a),(S,a)=>{pay(S,upPrice(S,a));S.up[a]=1;if(a=='tyrew')S.car.wt=true;N(S,'mood',8);if(UPS[a].min)xp(S,'str',8);log(S,`Megvan: ${UPS[a].n.toLowerCase()}.`,'good')},1.2],
+ // car work
+ inst:[(S,a)=>PARTS[S.stock[a.k].id][5]*mechSpeed(S)*(a.f?.65:1.1),(S,a)=>{const p=S.stock[a.k];if(!p)return 'Nincs ilyen alkatrész';const d=PARTS[p.id];const r=d[6].find(x=>!S.car.p[x]);return atHome(S)||tired(S)||(S.car.p[p.id]?'Előbb szereld ki a régit':r?`Előbb kell: ${PARTS[r][0].toLowerCase()}`:lvl(S,'mech')<d[4]-3?`Szerelés ${d[4]-3}. szint kell`:'')},(S,a)=>{const p=S.stock.splice(a.k,1)[0],d=PARTS[p.id];const e=clamp(.1+d[4]*.07-lvl(S,'mech')*.045-(has(S,'tools')?.06:0)+(S.alc>.5?.2:0),.02,.6)*(a.f?1.7:.45);S.car.p[p.id]={c:p.c,q:p.q,l:ch(S,e),k:false};S.car.chk=false;xp(S,'mech',5+d[4]*4);if(p.id=='batt')S.car.bat=p.q==0?45:90;log(S,`Beszerelve: ${d[0].toLowerCase()}.`,'good')},1.3],
+ rem:[(S,a)=>PARTS[a][5]*.5*mechSpeed(S),(S,a)=>{if(!S.car.p[a])return 'Nincs beszerelve';const d=Object.keys(PARTS).find(x=>S.car.p[x]&&PARTS[x][6].includes(a));return atHome(S)||tired(S)||(S.ride=='car'?'Előbb szállj ki belőle':d?`Előbb ki kell venni: ${PARTS[d][0].toLowerCase()}`:'')},(S,a)=>{const p=S.car.p[a];delete S.car.p[a];S.stock.push({id:a,c:r0(p.c),q:p.q});if(['block','rad','pump'].includes(a))S.car.cool=null;if(a=='block')S.car.oil=null;if(a=='brake')S.car.bf=false;xp(S,'mech',2);log(S,`Kiszerelve: ${PARTS[a][0].toLowerCase()}. A polcon van.`)},1.2],
+ fixp:[(S,a)=>PARTS[a][5]*.9*mechSpeed(S),(S,a)=>atHome(S)||tired(S)||(!S.car.p[a]?'Nincs beszerelve':S.car.p[a].c>=repCap(S)?`Ennél jobbra (${repCap(S)}%) most nem tudod`:'')||cost(fixCost)(S,a),(S,a)=>{const p=S.car.p[a];pay(S,fixCost(S,a));p.c=Math.min(repCap(S),p.c+16+lvl(S,'mech')*4);xp(S,'mech',6+PARTS[a][4]);log(S,`Felújítva: ${PARTS[a][0].toLowerCase()}, most ${r0(p.c)}%.`,'good')},1.2],
+ check:[S=>80*mechSpeed(S),all(atHome,S=>Object.keys(S.car.p).length<4?'Nincs mit nézni':''),S=>{let n=0;for(const p in S.car.p){if(S.car.p[p].l){S.car.p[p].k=true;n++}}S.car.chk=true;xp(S,'mech',4);log(S,n?`Átnéztél mindent: ${n} helyen laza a csavar. Pirossal jelölve.`:'Minden csavar feszes.',n?'bad':'good')},.8],
+ tight:[S=>Object.values(S.car.p).filter(p=>p.k).length*18*mechSpeed(S),all(atHome,S=>Object.values(S.car.p).some(p=>p.k)?'':'Nem tudsz laza csavarról'),S=>{for(const p in S.car.p)if(S.car.p[p].k)S.car.p[p].k=S.car.p[p].l=false;xp(S,'mech',3);log(S,'Meghúztad az összes laza csavart.','good')},1],
+ fluid:[()=>25,(S,a)=>atHome(S)||({oils:1,oilw:1}[a]&&(!S.car.p.block||!S.car.p.head)?'Előbb blokk és hengerfej kell':(a=='anti'||a=='cwater')&&!(S.car.p.rad&&S.car.p.pump)?'Előbb hűtő és vízpumpa kell':a=='bfl'&&!S.car.p.brake?'Előbb fékrendszer kell':'')||(a=='cwater'?'':needs({[a]:1})(S)),(S,a)=>{const c=S.car;if(a!='cwater')add(S,a,-1);if(a=='oils'||a=='oilw'){c.oil=a=='oils'?'s':'w';c.oilc=100}if(a=='anti')c.cool='anti';if(a=='cwater')c.cool='water';if(a=='bfl')c.bf=true;log(S,`Betöltve: ${a=='cwater'?'kútvíz a hűtőbe. Fagyban szétveti':ITEMS[a].n.toLowerCase()}.`)},.5],
+ charge:[()=>10,all(atHome,S=>!S.car.p.batt?'Nincs akkumulátor':!power(S)?'Nincs áram':S.car.bat>95?'Fel van töltve':''),S=>{S.car.bat=100;log(S,'Rátetted a töltőre, és tele van.')},0],
+ tune:[()=>15,all(atHome,S=>!S.car.p.carb||!S.car.p.ign?'Karburátor és gyújtáselosztó kell':''),(S,a)=>{S.car.carb=clamp(+a.c);S.car.ign=clamp(+a.i);xp(S,'mech',2);log(S,tuneHint(S).join(' '))},.3],
+ crank:[()=>5,all(atHome,carWhy),S=>{const e=tryStart(S);log(S,e||'Jár a motor. '+tuneHint(S).join(' '),e?'bad':'good')},0],
+ pbuy:[()=>6,(S,a)=>at('town')(S)||cost((S,a)=>partPrice(S,a.id,a.q))(S,a),(S,a)=>{pay(S,partPrice(S,a.id,a.q));S.stock.push({id:a.id,c:100,q:a.q});log(S,`Megvetted: ${PARTS[a.id][0].toLowerCase()}${a.q==2?' (sport)':''}. Kiszállítják a garázsba.`,'good')},0],
+ pused:[()=>8,(S,a)=>at('junk')(S)||(!S.used[a]?'Elkelt':'')||cost((S,a)=>S.used[a].p)(S,a),(S,a)=>{const u=S.used.splice(a,1)[0];pay(S,u.p);S.stock.push({id:u.id,c:u.c,q:0});log(S,`Használt ${PARTS[u.id][0].toLowerCase()} (${u.c}%), ${ft(u.p)}.`,'good')},0],
+ psell:[()=>6,(S,a)=>at('junk')(S)||(!S.stock[a]?'Nincs ilyen':''),(S,a)=>{const p=S.stock.splice(a,1)[0],v=psellV(p);earn(S,v);log(S,`Béla átvette: ${PARTS[p.id][0].toLowerCase()}, ${ft(v)}.`)},0],
+ insp:[()=>60,all(at('town'),S=>S.ride!='car'?'A Zsugával kell jönnöd':S.car.insp>=S.day+20?'Még érvényes':'',cost(1400)),S=>{pay(S,1400);const b=INSPECT.filter(p=>S.car.p[p].c<45||S.car.p[p].l);if(tuneErr(S)>18)b.push('ign');if(b.length)log(S,'Megbuktál. Hibalista: '+b.map(p=>PARTS[p][0].toLowerCase()+(S.car.p[p].l?' (laza)':'')).join(', ')+'.','bad');else{S.car.insp=S.day+YLEN;S.f_insp=1;N(S,'mood',30);log(S,'Átment! Egy évig érvényes a műszaki.','good')}b.forEach(p=>{if(S.car.p[p].l)S.car.p[p].k=true})},0],
+ lic:[()=>180,all(at('town'),S=>S.lic?'Van jogosítványod':S.licBan>0?`Eltiltás: még ${S.licBan} nap`:'',cost(2200)),S=>{pay(S,2200);S.lic=true;log(S,'Visszakaptad a jogosítványt.','good')},0],
+ // money work
+ day:[()=>240,all(at('farm'),tired,S=>S.need.health<20?'Beteg vagy':hour(S)>15?'Későn van, reggel gyere':''),S=>{const v=470*(S.rel.feri>=40?1.3:1)+lvl(S,'str')*18;earn(S,v);S.w_earn=(S.w_earn||0)+v;xp(S,'str',10);xp(S,'farm',5);rel(S,'feri',2);N(S,'food',20);log(S,`Négy óra napszám: ${ft(v)}, és ebédet is kaptál.`,'good')},2.1],
+ fact:[()=>480,all(at('town'),tired,S=>S.day%7>4?'Hétvégén áll a szalag':hour(S)<5.5||hour(S)>9?'Műszakkezdés 5:30 és 9:00 között':''),S=>{const v=1250+lvl(S,'str')*25;earn(S,v);S.w_earn=(S.w_earn||0)+v;xp(S,'str',8);N(S,'mood',-9);N(S,'food',18);log(S,`Ledolgoztál egy műszakot a csavargyárban: ${ft(v)}.`,'good')},1.5],
+ take:[()=>5,(S,id)=>S.loc=='hall'||S.loc=='pub'||S.loc=='home'&&has(S,'phone')&&power(S)?(S.jobs.length>=5?'Egyszerre legfeljebb 5 munkád lehet':''):'A községházán vagy a kocsmában vállalhatod el',(S,id)=>{const k=S.board.findIndex(j=>j.id==id),j=S.board.splice(k,1)[0];j.dead=S.day+j.d;S.jobs.push(j);log(S,`Elvállaltad: ${j.n}. Határidő: ${j.d} nap.`)},0],
+ load2:[(S,id)=>25,(S,id)=>{const j=S.jobs.find(j=>j.id==id);return at('town')(S)||(j.t!='haul'?'Ehhez nem kell áru':j.got?'Már nálad van':freeIn(S)<j.kg?`Nem fér fel: ${j.kg} kg, szabad ${r0(freeIn(S))} kg`:'')},(S,id)=>{const j=S.jobs.find(j=>j.id==id);j.got=true;S.in+=j.kg;log(S,`Felpakoltad az árut: ${j.kg} kg.`)},2],
+ deliv:[(S,id)=>{const j=S.jobs.find(j=>j.id==id);return j.t=='work'?j.h*60:j.t=='septic'?100:15},(S,id)=>{const j=S.jobs.find(j=>j.id==id);if(S.loc!=j.loc)return `Ide kell menned: ${LOCS[j.loc].n}`;if(j.t=='item'){if(inv(S,j.i)<1)return `Nincs nálad: ${ITEMS[j.i].n.toLowerCase()}`;if(freeOut(S)<ITEMS[j.i].w)return 'Nem hoztál többet, fordulj még egyet'}if(j.t=='haul'&&!j.got)return 'Előbb fel kell venni a városban';if(j.t=='septic')return has(S,'septic')&&S.ride=='tractor'?'':'Traktor és szippantó tartály kell';return j.t=='work'?tired(S):''},(S,id)=>{const j=S.jobs.find(j=>j.id==id);if(j.t=='item'){const q=Math.min(j.q,Math.floor(inv(S,j.i)),Math.floor(freeOut(S)/ITEMS[j.i].w+.001));add(S,j.i,-q);S.out+=q*ITEMS[j.i].w;j.q-=q;if(j.q>0){log(S,`Leadva: ${q} ${ITEMS[j.i].u}, még ${j.q} hiányzik.`);return}}
+   if(j.t=='work')xp(S,'str',j.h*2.5);if(j.t=='septic'){N(S,'clean',-65);N(S,'mood',-8)}earn(S,j.pay);S.w_earn=(S.w_earn||0)+j.pay;rel(S,j.npc,5);S.st.jobs++;xp(S,'trade',3);S.jobs=S.jobs.filter(x=>x!=j);log(S,`Kész: ${j.n}. Fizetség: ${ft(j.pay)}.`,'good')},1,{jobEf:1}],
+ wshop:[(S,id)=>120,(S,id)=>{const j=S.shop.find(j=>j.id==id);return atHome(S)||tired(S)||(!j.paid&&S.money<j.pc?`Alkatrészre ${ft(j.pc)} kell`:'')},(S,id)=>{const j=S.shop.find(j=>j.id==id);if(!j.paid){pay(S,j.pc);j.paid=true}j.done=Math.min(j.h,j.done+2/mechSpeed(S)*.8);xp(S,'mech',9);log(S,`Szereltél: ${j.own} autóján ${fq(j.done)} / ${j.h} óra kész.`);finishShop(S)},1.2],
+ bill:[()=>8,(S,k)=>S.loc=='hall'||S.loc=='town'?(!S.bills[k]?'Nincs ilyen számla':!isOpen(S,S.loc)?'Zárva':cost(S=>S.bills[k].a)(S)):'A községházán vagy a városban fizethetsz',(S,k)=>{const b=S.bills.splice(k,1)[0];pay(S,b.a);S.f_bill=1;if(b.k=='p')S.cut=S.bills.some(x=>x.k=='p'&&S.day>x.due+9)?S.cut:false;if(b.k=='l'){S.loan=Math.max(0,S.loan-b.a);if(!b.late)S.miss=Math.max(0,S.miss-1)}log(S,`Befizetve: ${b.n}, ${ft(b.a)}.`,'good')},0],
+ repay:[()=>10,(S,a)=>at('town')(S)||(S.loan<1?'Nincs hiteled':'')||(S.money<Math.min(a,S.loan)?'Nincs elég pénzed':''),(S,a)=>{const v=Math.min(a,Math.ceil(S.loan));pay(S,v);S.loan=Math.max(0,S.loan-v);if(S.loan<1){S.loan=0;S.bills=S.bills.filter(b=>b.k!='l')}log(S,`Előtörlesztés: ${ft(v)}. Hátralék: ${ft(S.loan)}.`,'good')},0],
+ hire:[()=>20,(S,a)=>!has(S,'biz')?'Vállalkozói engedély kell':S.work[a]?'Nálad dolgozik':S.money<WORKERS[a].wage*2?'Legyen legalább két napi bére':'',(S,a)=>{S.work[a]='none';S.f_hire=1;log(S,`${WORKERS[a].n} holnaptól neked dolgozik. Adj neki feladatot!`,'good')},0],
+ fireW:[()=>5,()=>'',(S,a)=>{delete S.work[a];log(S,`${WORKERS[a].n} elköszönt.`)},0],
+ task:[()=>0,()=>'',(S,a)=>{S.work[a.w]=a.t},0],
+ mark:[()=>0,()=>'',(S,a)=>{S.mark[a]=!S.mark[a]},0],
+ // people
+ talk:[()=>25,(S,n)=>at(NPCS[n].loc)(S)||(S.talk[n]==S.day?'Ma már beszélgettetek':''),(S,n)=>{S.talk[n]=S.day;rel(S,n,S.need.clean<20?-2:5);N(S,'mood',6);log(S,S.need.clean<20?`${NPCS[n].n} hátrébb lépett. Mosakodhatnál.`:gossip(S,n))},0],
+ gift:[()=>5,(S,a)=>at(NPCS[a.n].loc)(S)||(S.gifted[a.n]==S.day?'Ma már adtál ajándékot':'')||needs({[a.i]:1})(S),(S,a)=>{add(S,a.i,-1);S.gifted[a.n]=S.day;rel(S,a.n,7);log(S,`${NPCS[a.n].n} örült az ajándéknak (${ITEMS[a.i].n.toLowerCase()}).`,'good')},0],
+ quest:[(S,n)=>quest(S,n)?.min||10,(S,n)=>{const q=quest(S,n);return at(NPCS[n].loc)(S)||(!q?'Nincs kérése':q.need?needs(q.need)(S):tired(S))},(S,n)=>{const q=quest(S,n);if(q.need)for(const i in q.need)add(S,i,-q.need[i]);if(q.pay)earn(S,q.pay);for(const i in q.gift||{})add(S,i,q.gift[i]);if(q.part)S.stock.push({id:q.part,c:92,q:2});if(q.sus)S.sus=clamp(S.sus+q.sus);rel(S,n,q.rel);S.q[n]=(S.q[n]||0)+1;S.st.jobs++;log(S,`Segítettél neki: ${NPCS[n].n}.${q.pay?' '+ft(q.pay)+'.':''}${q.part?' Sport karburátor került a polcodra.':''}`,'good')},1.5],
+ pubb:[()=>90,all(at('pub'),cost(180)),S=>{pay(S,180);N(S,'mood',30);N(S,'food',12);N(S,'water',25);S.alc+=.7;rel(S,'ocsi',2);if(S.talk.lajos!=S.day&&hour(S)>18){rel(S,'lajos',2);log(S,'Lajos szolgálaton kívül egész jó fej.')}log(S,'Sör, ulti, hangos igazságok.')},0],
+ pubf:[()=>35,all(at('pub'),cost(130)),S=>{pay(S,130);N(S,'food',62);N(S,'water',30);N(S,'mood',6);log(S,'Pacal kenyérrel. Nem kérdezted, mióta fő.')},0],
+ rally:[()=>30,all(S=>rallyDay(S)?at('town')(S):`Legközelebb: ${SEASONS[(season(S)+(sday(S)>12?1:0))%4].toLowerCase()} 12.`,S=>S.ride!='car'?'A Zsugával kell jönnöd':S.car.insp<S.day?'Érvényes műszaki kell':S.alc>.1?'Józanul lehet csak':S.ralDay==S.day?'Mára vége':hour(S)>16?'16 óráig van nevezés':'',cost(800)),S=>{pay(S,800);S.ralDay=S.day;S.st.rally++;S.rally={k:0,t:0,dmg:0,log:[],r:RIVALS.map(n=>({n,t:0,s:rnd(S,.87,1.05)-Math.min(.06,(year(S)-1)*.015)}))};log(S,'Felsorakoztál a rajthoz.')},0]
+};
+const tankF=S=>S.ride=='car'?S.car.f:S.veh[S.ride]?.f||0;
+const setF=(S,v,q)=>{if(v=='car')S.car.f+=q;else S.veh[v].f+=q};
+const plotPrice=S=>5200+(S.plots.length-3)*1900;
+const vPrice=(S,a)=>r0(VEH[a].p*(a!='bike'&&S.rel.bela>=75?.8:1));
+const vFix=(S,a)=>r0((100-S.veh[a].c)*VEH[a].p*.0016/10)*10+40;
+const repCap=S=>Math.min(95,62+lvl(S,'mech')*5+(has(S,'tools')?5:0));
+const fixCost=(S,a)=>r0(PARTS[a][2]*.13/10)*10;
+const psellV=p=>r0((p.q==2?PARTS[p.id][3]:PARTS[p.id][2])*(.06+p.c/100*.27));
+const rallyDay=S=>sday(S)==12;
+const questGate=[0,28,50];
+function quest(S,n){const k=S.q[n]||0,q=QUESTS[n][k];return q&&S.rel[n]>=questGate[k]?q:null}
+function gossip(S,n){const bt=Object.keys(S.mk).filter(i=>ITEMS[i].sell?.town).sort((a,b)=>S.mk[b]-S.mk[a])[0];const L={juli:'a hármas számban megint veszekedtek',mari:'a városban drágul minden',ocsi:'a raliban Tóth Tibor csal, de senki nem meri mondani',iren:'a jegyző elhagyta a pecsétet',bela:'a sport alkatrész fele lopott, a másik fele is',feri:'a jég elvitte a kukoricát a túloldalon',lajos:'hosszú volt az éjszaka'};
+ return pick(S,[`${NPCS[n].n} szerint ${L[n]}.`,`${NPCS[n].n}: „A piacon most legjobban ez megy: ${ITEMS[bt].n.toLowerCase()}.”`,`${NPCS[n].n}: „Holnapra ${WX[S.wx[1].k]} idő jön, ${S.wx[1].t} fok.”`,`${NPCS[n].n}: „Nagyapád is mindig egy csavart hagyott lazán.”`])}
+
+// ---------- rally: one call per stage, pace 0..2 ----------
+function rallyStage(S,pace){const R=S.rally,G=RALLY[R.k],p0=carPower(S)/75,pw=p0>1?1+(p0-1)*.5:p0,h=carHandling(S),dr=lvl(S,'drive');
+ let f=(1.235-.17*pw-.075*h-.013*dr)*[1.05,1,.955][pace]*rnd(S,.985,1.018);let t=205*G[2]*f;const risk=clamp([.012,.055,.21][pace]*G[3]*(1.7-h)*(1-dr*.055),0,.6);let m=['Tiszta szakasz.','Jó ütem, semmi hiba.','Padlógáz, a nézők hátraléptek.'][pace];
+ wearCar(S,[9,13,21][pace]);S.car.f=Math.max(0,S.car.f-1.1);
+ const weak=Object.keys(S.car.p).find(p=>S.car.p[p].c<14||S.car.p[p].l&&ch(S,.16));
+ if(weak){t+=55;S.car.p[weak].c=Math.max(3,S.car.p[weak].c-14);S.car.p[weak].k=S.car.p[weak].l;R.dmg++;m=`Megállított egy hiba: ${PARTS[weak][0].toLowerCase()}. +55 mp.`}
+ else if(ch(S,risk)){const l=ri(S,18,60),p=pick(S,['sus1','door','hood','glass','tyre','steer']);t+=l;S.car.p[p].c=clamp(S.car.p[p].c-ri(S,15,35),3);S.need.health=clamp(S.need.health-ri(S,3,12),5);R.dmg++;m=`Kicsúsztál! ${PARTS[p][0]} sérült, +${l} mp.`}
+ R.t+=t;R.r.forEach(r=>{r.t+=205*G[2]*r.s*rnd(S,.98,1.02)+(ch(S,.035)?30:0)});R.log.push({n:G[0],t,m});R.k++;xp(S,'drive',6+pace*2);
+ if(R.k==RALLY.length){const pos=1+R.r.filter(r=>r.t<R.t).length;R.pos=pos;const pr=[15000,8000,4000,1500][pos-1]||0;R.pr=pr;if(pr)earn(S,pr);S.st.best=Math.min(S.st.best,pos);S.f_rally=1;if(pos==1){S.st.wins++;S.f_win=1}N(S,'mood',pos<4?40:10);for(const n in S.rel)rel(S,n,pos==1?8:2);pass(S,150,{ef:1,out:true});log(S,`Rozsda-rali: ${pos}. hely.${pr?' Díj: '+ft(pr)+'.':''}`,'good')}}
+
+// ---------- goals ----------
+function checkGoals(S){const c={eat:S.need.food>=70&&S.need.water>=70,heat:S.house.t>=18,sow:S.f_sow,shed:S.f_shed,earn:(S.w_earn||0)>=2000,bill:S.f_bill,moped:S.veh.moped||S.veh.van||S.veh.tractor,engine:engDone(S),first:S.car.ran,insp:S.f_insp,biz:has(S,'biz'),hire:S.f_hire,rally:S.f_rally,winter:S.day>=56,debt:S.loan<=0,win:S.f_win};
+ for(const g of GOALS)if(!S.goals[g[0]]&&c[g[0]]){S.goals[g[0]]=S.day+1;S.money+=g[3];log(S,`Nagyapa füzetéből kipipálva: ${g[1]}. Borítékban ${ft(g[3])}.`,'goal')}
+ if(!S.done&&GOALS.every(g=>S.goals[g[0]])){S.done=true;S.ev.push({id:'final'})}}
+EVENTS.final={t:'A füzet utolsó oldala',x:S=>`Minden sor kipipálva a(z) ${S.day+1}. napon. Az utolsó oldalon ennyi áll: „Látod, ment ez. A csavarokat azért húzd meg.”`,c:[['Folytatod a falusi életet',S=>{S.need.mood=100;return 'A falu gazdája vagy. Innentől azt csinálsz, amit akarsz.'}]]};
+
+// ---------- command entry point ----------
+const why=(S,id,a)=>S.over?'Vége a játéknak':ACT[id][1](S,a);
+function run(S,id,a){S.last=[];if(S.over)return false;
+ if(id=='event'){const e=S.ev[0];if(!e)return false;const c=EVENTS[e.id].c[a];if(c[2]&&!c[2](S))return false;S.ev.shift();const t=c[1](S);if(t)log(S,t);checkGoals(S);return true}
+ if(S.ev.length)return false;
+ if(id=='stage'){if(!S.rally||S.rally.k>=RALLY.length)return false;rallyStage(S,a);checkGoals(S);return true}
+ if(id=='rallyEnd'){if(S.rally?.k<RALLY.length)return false;S.rally=null;return true}
+ if(S.rally)return false;
+ const w=why(S,id,a);if(w){S.last.push({t:w,k:'bad'});return false}
+ const A=ACT[id],o={ef:A[3],...(A[4]||{})};
+ if(id=='go'){travel(S,a)}else{const t=A[0](S,a);if(pass(S,t,o)){if(GONE[id]?.(S,a))log(S,'Közben éjfél lett, és ez már tárgytalan.','bad');else A[2](S,a)}}
+ checkGoals(S);return true}
+// Targets that may vanish if midnight passes during the action
+const GONE={reap:(S,i)=>!S.plots[i].c,wshop:(S,id)=>!S.shop.some(j=>j.id==id),deliv:(S,id)=>!S.jobs.some(j=>j.id==id),load2:(S,id)=>!S.jobs.some(j=>j.id==id),pig:S=>!S.ani.pig.n};
+function travel(S,a){const T=tripInfo(S,a.to,a.bus),r=T.r;
+ if(r=='car'&&S.loc=='home'){const e=tryStart(S);if(e){S.min+=4;log(S,e,'bad');return}}
+ if(a.bus){pay(S,90);S.ride='walk'}
+ const ok=pass(S,T.min,{ef:T.push?2.4:r=='walk'?.8:r=='bike'?1.3:.2,out:['walk','bike','moped','tractor'].includes(r)||T.push});if(!ok)return;
+ if(!T.push&&VEH[r].use)setF(S,r,-T.f);
+ let bd=false;if(r=='car'){wearCar(S,T.d);xp(S,'drive',T.d*.35);const c=Object.keys(S.car.p).filter(p=>S.car.p[p].c<12||S.car.p[p].l&&ch(S,.02));bd=c.length>0&&ch(S,.5)}else if(S.veh[r]){const v=S.veh[r];v.c=clamp(v.c-T.d*VEH[r].wear);if(r!='bike')xp(S,'drive',T.d*.15);bd=ch(S,clamp((26-v.c)/26,0,1)*.28)}
+ arrive(S,a.to);if(a.bus)S.bus=a.to=='town';
+ if(bd&&r!='bike')S.ev.push({id:'breakdown'});
+ else if(VEH[r].use&&T.d>.6){const p=(T.d>10?.06:.02)+(r=='car'&&S.car.insp<S.day?.1:0);if(ch(S,p))S.ev.push({id:'stop'})}
+ log(S,T.push?`Üres tankkal toltad el idáig: ${LOCS[a.to].n}.`:`Megérkeztél: ${LOCS[a.to].n}.`)}
+
+
+let S=null;const $=s=>document.querySelector(s);
+function mix(a,b,t){const p=x=>[1,3,5].map(i=>parseInt(x.substr(i,2),16)),A=p(a),B=p(b);return '#'+A.map((v,i)=>r0(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')}
+function house(x,y,w,h,wall,roof,lit,o={}){const r=o.r||h*.75,m=x+w/2;return `<path d="M${x+w} ${y}l${w*.55} 10h${-w*1.2}z" fill="#0002"/><rect x="${x}" y="${y-h}" width="${w}" height="${h}" fill="${wall}"/><rect x="${x+w*.72}" y="${y-h}" width="${w*.28}" height="${h}" fill="#0002"/><rect x="${x}" y="${y-9}" width="${w}" height="9" fill="${o.base||'#1d3a78'}"/><path d="M${x-8} ${y-h}L${m-w*.2} ${y-h-r}H${m+w*.2}L${x+w+8} ${y-h}z" fill="${roof}"/><path d="M${m+w*.2} ${y-h-r}L${x+w+8} ${y-h}h${-w*.3}z" fill="#0003"/>${WHITE?`<path d="M${x-8} ${y-h}L${m-w*.2} ${y-h-r}H${m+w*.2}L${m+w*.32} ${y-h-r*.55}H${m-w*.28}L${x+6} ${y-h}z" fill="#f4f8fc"/>`:''}<rect x="${x+w*.16}" y="${y-h*.72}" width="${w*.17}" height="${h*.36}" fill="${lit?'#ffd873':'#3e5878'}" stroke="#fff" stroke-width="2"/><rect x="${x+w*.43}" y="${y-h*.72}" width="${w*.17}" height="${h*.36}" fill="${lit?'#ffd873':'#3e5878'}" stroke="#fff" stroke-width="2"/><rect x="${x+w*.74}" y="${y-h*.68}" width="${w*.17}" height="${h*.68}" fill="#5d3a22"/>`}
+let WHITE=false;
+const tree=(x,y,s,c)=>`<rect x="${x-3*s}" y="${y-26*s}" width="${6*s}" height="${26*s}" fill="#5b3f2a"/>`+(c?`<ellipse cx="${x}" cy="${y-44*s}" rx="${19*s}" ry="${25*s}" fill="${c}"/><ellipse cx="${x-6*s}" cy="${y-51*s}" rx="${9*s}" ry="${12*s}" fill="#fff" opacity=".16"/>`:`<path d="M${x} ${y-20*s}v${-38*s}M${x} ${y-36*s}l${-13*s} ${-17*s}M${x} ${y-30*s}l${13*s} ${-20*s}" stroke="#5b3f2a" stroke-width="${3*s}" fill="none"/>`);
+const pine=(x,y,s,c)=>`<rect x="${x-3*s}" y="${y-12*s}" width="${6*s}" height="${12*s}" fill="#4a3324"/><path d="M${x} ${y-82*s}l${22*s} ${40*s}h${-9*s}l${15*s} ${32*s}h${-56*s}l${15*s} ${-32*s}h${-9*s}z" fill="${c}"/><path d="M${x} ${y-82*s}l${22*s} ${40*s}h${-9*s}l${15*s} ${32*s}h${-20*s}z" fill="#0002"/>`+(WHITE?`<path d="M${x} ${y-82*s}l${14*s} ${26*s}l${-14*s} ${-5*s}l${-14*s} ${5*s}z" fill="#f4f8fc"/>`:'');
+function miniCar(x,y,c,k=1){return `<g transform="translate(${x} ${y}) scale(${k})"><ellipse cx="33" cy="30" rx="36" ry="4" fill="#0003"/><path d="M1 24V15l9-2L18 2h25l8 11 13 3v8z" fill="${c}"/><path d="M20 5h10v8H14zM33 5h9l6 8H33z" fill="#cfe4f2"/><circle cx="15" cy="25" r="6.5" fill="#222"/><circle cx="51" cy="25" r="6.5" fill="#222"/><circle cx="15" cy="25" r="2.6" fill="#bbb"/><circle cx="51" cy="25" r="2.6" fill="#bbb"/></g>`}
+function me(x,y){const r=S.bus?'walk':S.ride,man=(a,b)=>`<circle cx="${a}" cy="${b-31}" r="6" fill="#e9b68e"/><path d="M${a-7} ${b-33}h14l-2-5h-10z" fill="#33415f"/><path d="M${a-6} ${b-24}h12v14h-12z" fill="#b92b1a"/><path d="M${a-5} ${b-10}h4v10h-4zM${a+1} ${b-10}h4v10h-4z" fill="#22304f"/>`;
+ if(r=='car')return miniCar(x-30,y-31,'#d8502c');if(r=='van')return `<rect x="${x-34}" y="${y-38}" width="68" height="31" rx="4" fill="#f3efe2"/><path d="M${x+14} ${y-34}h13l6 12h-19z" fill="#9cc3dc"/><circle cx="${x-20}" cy="${y-6}" r="7" fill="#222"/><circle cx="${x+20}" cy="${y-6}" r="7" fill="#222"/>`;
+ if(r=='tractor')return `<rect x="${x-10}" y="${y-30}" width="36" height="16" fill="#b92b1a"/><rect x="${x-18}" y="${y-44}" width="19" height="28" fill="#9cc3dc" stroke="#b92b1a" stroke-width="3"/><circle cx="${x-10}" cy="${y-12}" r="12" fill="#222"/><circle cx="${x+20}" cy="${y-7}" r="7" fill="#222"/><rect x="${x-62}" y="${y-24}" width="38" height="14" fill="#8b5d33"/><circle cx="${x-42}" cy="${y-6}" r="6" fill="#222"/>`;
+ return (r=='walk'?'':`<circle cx="${x-13}" cy="${y-7}" r="7" fill="none" stroke="#222" stroke-width="${r=='moped'?5:2.5}"/><circle cx="${x+13}" cy="${y-7}" r="7" fill="none" stroke="#222" stroke-width="${r=='moped'?5:2.5}"/><path d="M${x-13} ${y-7}l8-9h12l6 9" stroke="${r=='moped'?'#2b6ca3':'#b92b1a'}" stroke-width="${r=='moped'?6:3}" fill="none"/>`)+man(x,r=='walk'?y:y-6)}
+const SPOT={lake:[92,352],forest:[222,318],farm:[345,300],home:[500,352],neigh:[645,322],shop:[748,354],pub:[850,324],hall:[952,352],junk:[1054,326],town:[1140,262]};
+function scene(VB,VW,VH){const h=hour(S),s=season(S),w=S.wx[0].k;WHITE=s==3||w=='snow';
+ const rise=[6,5,6.5,7.5][s],set=[19,21,18,16.5][s],mid=(rise+set)/2,k=1-Math.abs(h-mid)/((set-rise)/2),day=clamp(k*3+.35,0,1),dusk=clamp(1-Math.abs(k-.02)*4,0,1),grey=['rain','storm','snow','fog'].includes(w);
+ const sky1=mix('#101b3f',grey?'#8c9cae':'#4f9fd6',day),sky2=mix(mix('#2a3767',grey?'#c3ccd4':'#c8e6f2',day),'#f29a63',grey?dusk*.2:dusk*.8);
+ const gr=[['#b4cf87','#8fb957','#6f9f3e'],['#d8ca7d','#b5b552','#8d9c3f'],['#d6b075','#b98f4c','#97753a'],['#e8eef4','#f3f6fa','#dfe8f0']][WHITE?3:s],leaf=['#7fb04a','#4f8a39','#cf7a2c',''][s],dark=(1-day)*.6,lit=day<.5;
+ const P=(id,art)=>art;
+ const sun=`<circle cx="${140+clamp((h-rise)/(set-rise),0,1)*920}" cy="${190-Math.sin(clamp((h-rise)/(set-rise),0,1)*Math.PI)*140}" r="24" fill="${mix('#ff9a4d','#fff3b8',clamp(k*2,0,1))}"/>`;
+ const fall=w=='rain'||w=='storm'?[...Array(620)].map((_,i)=>`<line x1="${i*61%1200}" y1="${i*37%405}" x2="${i*61%1200-4}" y2="${i*37%405+17}" stroke="#e5f0fb" stroke-width="1.6" opacity=".6" style="--t:${.6+i%5*.1}s;animation-delay:${-(i*7%10)/10}s"/>`).join(''):w=='snow'?[...Array(620)].map((_,i)=>`<circle cx="${i*71%1200}" cy="${i*53%405}" r="${2+i%3}" fill="#fff" style="--t:${4+i%5}s;animation-delay:${-(i*13%60)/10}s"/>`).join(''):'';
+ const cloud=(x,y,z)=>`<g fill="${grey?'#e4e9ee':'#fff'}" opacity="${.35+day*.55}"><ellipse cx="${x}" cy="${y}" rx="${60*z}" ry="${14*z}"/><ellipse cx="${x-16*z}" cy="${y-11*z}" rx="${26*z}" ry="${16*z}"/><ellipse cx="${x+18*z}" cy="${y-8*z}" rx="${22*z}" ry="${12*z}"/></g>`;
+ const haveCar=Object.keys(S.car.p).length;
+ return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${VB}" width="${VW}" height="${VH}" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="sk" x2="0" y2="1"><stop stop-color="${sky1}"/><stop offset=".72" stop-color="${sky2}"/></linearGradient><linearGradient id="wa" x2="0" y2="1"><stop stop-color="${sky2}"/><stop offset="1" stop-color="${WHITE?'#cfe0ec':'#2f78a8'}"/></linearGradient></defs>
+ <rect width="1200" height="405" fill="url(#sk)"/>${day<.4?[...Array(40)].map((_,i)=>`<circle cx="${i*97%1200}" cy="${i*53%170}" r="1.3" fill="#fff" opacity="${grey?.1:.8}"/>`).join('')+(grey?'':'<circle cx="905" cy="64" r="19" fill="#f5efd6"/><circle cx="913" cy="59" r="17" fill="'+sky1+'"/>'):grey?'':sun}
+ ${w=='sun'?cloud(620,96,.8):cloud(350,92,1.2)+cloud(690,70,1.5)+cloud(1010,104,1.1)}
+ <path d="M0 232C150 188 290 214 430 204S760 178 900 206s210 4 300-12v220H0z" fill="${mix(gr[0],sky2,.45)}"/><path d="M0 262c200-40 380-16 560-28s420 12 640-14v200H0z" fill="${gr[0]}"/>
+ <path d="M0 292c170-28 330-14 520-12s430-18 680-8v140H0z" fill="${gr[1]}"/><path d="M0 366c300-18 830-26 1200-14v60H0z" fill="${gr[2]}"/>
+ <path d="M160 405c120-50 250-52 420-50s370 2 480-38c50-18 70-30 92-46l8 2c-16 22-40 40-80 58-110 48-300 48-470 48-150 0-230 8-300 26z" fill="${WHITE?'#cdd3da':'#b99f74'}"/>
+ ${[40,66,130,168,580,596,700,898,1004].map((x,i)=>tree(x,i<4?286:282,.62,leaf)).join('')}
+ ${P('lake',`<ellipse cx="92" cy="338" rx="86" ry="20" fill="url(#wa)"/><path d="M30 334h50M98 344h46M60 348h26" stroke="#fff" opacity=".6" stroke-width="2"/><path d="M128 320l40 12-4 8-40-12z" fill="#7a5230"/><path d="M18 338v-28m6 30v-34m6 33v-24" stroke="#77803c" stroke-width="3"/>`)}
+ ${P('forest',[[180,300,.9],[262,302,1],[203,309,1.1],[242,311,1.05],[222,316,1.3]].map((t,i)=>pine(...t,['#2f6146','#376d4e','#28563e','#3c7553','#244f39'][i])).join(''))}
+ ${P('farm',house(300,294,58,32,'#e8d9b4','#8d3b26',lit,{base:'#8b5d33'})+`<rect x="365" y="250" width="20" height="44" fill="#b9c0c6"/><path d="M365 250a10 10 0 0 1 20 0z" fill="#8f989f"/><path d="M290 298h100M296 290v10m16-10v10m48-10v10m16-10v10" stroke="#7a5230" stroke-width="2.5"/>`)}
+ ${P('home',tree(418,340,1.15,leaf)+house(440,344,104,52,'#fffdf4','#b5472f',lit)+`<rect x="466" y="256" width="13" height="28" fill="#8d3b26"/>${S.house.fire>0?`<g fill="#fff" opacity=".55"><circle cx="474" cy="246" r="7"/><circle cx="483" cy="231" r="10"/><circle cx="497" cy="212" r="13"/></g>`:''}<path d="M553 344v-38l26-15 26 15v38z" fill="#d7c6a0"/><path d="M548 308l31-19 31 19-5 5-26-16-26 16z" fill="${WHITE?'#f4f8fc':'#6b4528'}"/><rect x="560" y="312" width="38" height="32" fill="#33291f"/>${S.ride!='car'&&haveCar?miniCar(561,318,S.car.p.door?'#d8502c':'#8d7a6a',.55):''}`)}
+ ${P('neigh',house(608,314,72,38,'#bfd5ea','#8d3b26',lit)+`<path d="M600 318h92M604 308v12m10-12v12m10-12v12m50-12v12m10-12v12" stroke="#fffdf4" stroke-width="3"/><circle cx="622" cy="309" r="4" fill="#d33b5a"/><circle cx="634" cy="311" r="4" fill="#e9b53a"/><circle cx="646" cy="309" r="4" fill="#d33b5a"/>`)}
+ ${P('shop',house(708,312,76,40,'#f2dfa6','#5a6b7c',lit)+`<rect x="716" y="262" width="60" height="15" fill="#b92b1a"/><text x="746" y="274" fill="#fff" font-size="12" font-weight="700" text-anchor="middle" font-family="Fira Sans,sans-serif">BOLT</text><rect x="790" y="286" width="11" height="27" fill="#b92b1a"/><rect x="792" y="289" width="7" height="7" fill="#fff"/>`)}
+ ${P('pub',house(812,316,76,42,'#cfa06f','#5d3a22',lit,{base:'#5d3a22'})+`<path d="M892 268v46" stroke="#333" stroke-width="3"/><rect x="880" y="262" width="25" height="18" rx="3" fill="#e9b53a"/><path d="M886 265h10v12h-10zM896 268h4v6h-4" fill="#fff" stroke="#7a5230"/>`)}
+ ${P('hall',`<rect x="982" y="214" width="26" height="92" fill="#fffdf4"/><path d="M978 214l17-46 17 46z" fill="#3f7f73"/><path d="M995 168v-15m-5 5h10" stroke="#333" stroke-width="2"/><circle cx="995" cy="230" r="6" fill="#3e5878"/>`+house(912,306,74,48,'#f6d77b','#b5472f',lit,{r:26})+`<path d="M948 232v-26" stroke="#555" stroke-width="2"/><path d="M948 206h21v5h-21z" fill="#c8321f"/><path d="M948 211h21v5h-21z" fill="#fff"/><path d="M948 216h21v5h-21z" fill="#3b8040"/>`)}
+ ${P('junk',`<path d="M1014 322h86v-30h-86z" fill="#8f989f"/><path d="M1014 292h86M1025 292v30m11-30v30m11-30v30m11-30v30m11-30v30m11-30v30m11-30v30" stroke="#6b747c" stroke-width="2"/>${miniCar(1020,267,'#8a5a3c',.6)}${miniCar(1054,268,'#5d7a8c',.6)}${miniCar(1036,250,'#a4783f',.6)}<path d="M1104 322v-84h5v84zM1066 238h44v5h-44zM1070 243v16" fill="#d8a23a" stroke="#d8a23a" stroke-width="2"/>`)}
+ ${P('town',[[1106,44,20],[1124,66,18],[1141,52,17],[1157,78,20],[1176,48,20]].map(([x,H,W])=>`<rect x="${x}" y="${254-H}" width="${W}" height="${H}" fill="${mix('#8f9bb5',sky2,.25)}"/>`+[0,1,2,3].filter(j=>j*14+12<H).map(j=>`<rect x="${x+4}" y="${254-H+7+j*14}" width="4" height="6" fill="${lit?'#ffd873':'#e8eef6'}"/><rect x="${x+11}" y="${254-H+7+j*14}" width="4" height="6" fill="${lit&&j%2?'#ffd873':'#b9c5da'}"/>`).join('')).join('')+`<rect x="1186" y="172" width="7" height="82" fill="#9c5c49"/>`)}
+ ${dark>.03?`<rect width="1200" height="405" fill="#0a1236" opacity="${dark*.75}" pointer-events="none"/>`:''}${me(SPOT[S.loc][0]+(S.loc=='home'?62:34),SPOT[S.loc][1]+2)}
+ <g class="fall" pointer-events="none">${fall}</g>${w=='fog'?'<rect y="130" width="1200" height="275" fill="#e6ebef" opacity=".42" pointer-events="none"/>':''}</svg>`;
+}
+const SH={
+ floor:'<path d="M66 168h420v12H66z"/>',door:'<path d="M222 88h86v76h-86zM314 88h82l10 34v42h-92z"/><path d="M286 124h14M376 124h14" stroke-width="4"/>',hood:'<path d="M66 112l112-14 24-8v12l-22 10-114 8z"/>',glass:'<path d="M206 86l36-46h10l-34 46zM242 40h132v7H242z"/>',seat:'<path d="M252 150v-40h13l5 26h24v14zM334 150v-40h13l5 26h24v14z"/>',dash:'<path d="M208 100h24l4 20h-28z"/>',steer:'<path d="M236 108l14-14M196 146l44-34" stroke-width="6" fill="none"/><circle cx="249" cy="97" r="11" fill="none" stroke-width="4"/>',
+ loom:'<path d="M84 126c40-14 90 4 124-4s60 44 120 40 110-20 148-34" fill="none" stroke-width="4"/>',batt:'<path d="M180 118h20v18h-20zM184 114h4v4h-4zM192 114h4v4h-4z"/>',lamp:'<circle cx="66" cy="132" r="10"/><path d="M482 120h9v22h-9z"/>',
+ block:'<path d="M106 126h52v34h-52z"/>',crank:'<path d="M108 154h48v7h-48z"/>',pist:'<path d="M112 132h8v16h-8zM123 132h8v16h-8zM134 132h8v16h-8zM145 132h8v16h-8z"/>',head:'<path d="M104 114h56v12h-56z"/>',chain:'<path d="M98 116h7v42h-7z"/>',carb:'<path d="M120 100h22v14h-22z"/><circle cx="131" cy="100" r="8"/>',ign:'<path d="M160 116h11v14h-11z"/>',pump:'<circle cx="94" cy="130" r="7"/>',rad:'<path d="M76 118h9v42h-9z"/>',start:'<path d="M152 150h22v9h-22z"/>',alt:'<circle cx="95" cy="150" r="8"/>',exh:'<path d="M152 176h190v7H152zM342 170h76v17h-76zM418 176h70v6h-70z"/>',
+ clutch:'<path d="M159 132h10v30h-10z"/>',gear:'<path d="M170 138h44l10 8v14h-54z"/>',shaft:'<path d="M224 152h176v6H224z"/>',diff:'<circle cx="410" cy="158" r="14"/>',sus1:'<path d="M120 146l6 5-12 5 12 5-12 5 12 5-6 5" fill="none" stroke-width="5"/><path d="M96 182h48" stroke-width="5"/>',sus2:'<path d="M410 138l6 5-12 5 12 5-12 5 12 5-6 5" fill="none" stroke-width="5"/><path d="M386 186h48" stroke-width="5"/>',
+ tyre:'<path fill-rule="evenodd" d="M120 152a30 30 0 1 0 .1 0zm0 15a15 15 0 1 1-.1 0zM410 152a30 30 0 1 0 .1 0zm0 15a15 15 0 1 1-.1 0z"/>',brake:'<circle cx="120" cy="182" r="11"/><circle cx="410" cy="182" r="11"/>'};
+const ORDER=['floor','shaft','exh','door','glass','seat','dash','steer','loom','rad','block','crank','pist','head','chain','pump','alt','carb','ign','start','clutch','gear','batt','diff','sus1','sus2','brake','tyre','lamp','hood'];
+const cc=c=>c>=65?'#58a36c':c>=35?'#e0a52f':'#d8452c';
+function plotArt(p){const s=season(S)==3,C=p.c,g=C?clamp(p.g/CROPS[C].days,0,1):0;let a='';const soil=s?'#dde5ec':p.till||C?mix('#8a5f3b','#4c311e',p.w/100):'#8fa653';
+ for(let r=0;r<3;r++){a+=p.till||C?`<path d="M0 ${27+r*22}h220" stroke="#0002" stroke-width="7"/>`:'';if(C)for(let i=0;i<9;i++){const x=14+i*24,y=26+r*22,h=4+g*(C=='corn'||C=='wheat'?22:C=='cabbage'?9:15);const gc=p.hp<45?'#b7a24a':'#4f9240';a+=C=='cabbage'?`<circle cx="${x}" cy="${y-2}" r="${2+g*8}" fill="${gc}"/><circle cx="${x-1}" cy="${y-3}" r="${1+g*4}" fill="#a9d488"/>`:`<path d="M${x} ${y}v${-h}M${x} ${y-h*.4}l-6 -5M${x} ${y-h*.6}l6 -5" stroke="${C=='wheat'&&g>.7?'#e0b84a':gc}" stroke-width="3" fill="none"/>`+(g>.75?{pepper:`<ellipse cx="${x+4}" cy="${y-8}" rx="3" ry="5" fill="#c8321f"/>`,tomato:`<circle cx="${x+4}" cy="${y-8}" r="4" fill="#e04a30"/>`,corn:`<ellipse cx="${x+3}" cy="${y-13}" rx="3" ry="6" fill="#f0c23c"/>`,potato:`<circle cx="${x}" cy="${y-h}" r="3" fill="#fff"/>`}[C]||'':'')}}
+ if(p.weed>25)for(let i=0;i<p.weed/6;i++)a+=`<path d="M${i*47%214+3} ${18+i*29%52}l-3 -8m3 8l3 -9" stroke="#7d8f2f" stroke-width="2"/>`;return `<svg viewBox="0 0 220 80" aria-hidden="true"><rect width="220" height="80" fill="${soil}"/>${a}</svg>`}
+
+const FONT='0000000000000000183C3C1818001800363600000000000036367F367F3636000C3E031E301F0C00006333180C6663001C361C6E3B336E000606030000000000180C0606060C1800060C1818180C060000663CFF3C660000000C0C3F0C0C000000000000000C0C060000003F0000000000000000000C0C006030180C060301003E63737B6F673E000C0E0C0C0C0C3F001E33301C06333F001E33301C30331E00383C36337F3078003F031F3030331E001C06031F33331E003F3330180C0C0C001E33331E33331E001E33333E30180E00000C0C00000C0C00000C0C00000C0C06180C0603060C180000003F00003F0000060C1830180C06001E3330180C000C003E637B7B7B031E000C1E33333F3333003F66663E66663F003C66030303663C001F36666666361F007F46161E16467F007F46161E16060F003C66030373667C003333333F333333001E0C0C0C0C0C1E007830303033331E006766361E366667000F06060646667F0063777F7F6B63630063676F7B736363001C36636363361C003F66663E06060F001E3333333B1E38003F66663E366667001E33070E38331E003F2D0C0C0C0C1E003333333333333F0033333333331E0C006363636B7F7763006363361C1C3663003333331E0C0C1E007F6331184C667F001E06060606061E0003060C18306040001E18181818181E00081C36630000000000000000000000FF0C0C18000000000000001E303E336E000706063E66663B0000001E3303331E003830303e33336E0000001E333f031E001C36060f06060F0000006E33333E301F0706366E666667000C000E0C0C0C1E00300030303033331E070666361E3667000E0C0C0C0C0C1E000000337F7F6B630000001F333333330000001E3333331E0000003B66663E060F00006E33333E307800003B6E66060F0000003E031E301F00080C3E0C0C2C18000000333333336E0000003333331E0C000000636B7F7F3600000063361C36630000003333333E301F00003F190C263F00380C0C070C0C38001818180018181800070C0C380C0C07006E3B000000000000';
+// ===== DOS-STYLE UI LAYER: 640x400 VGA look, same engine and save format as the other front end =====
+const PAL={bk:'#000',yl:'#fcfc54',gy:'#a8a8a8',dk:'#545454',sel:'#444444',wh:'#fcfcfc',rd:'#a80000',lr:'#fc5454',gn:'#00a800',lg:'#54fc54',cy:'#54fcfc'};
+const KEY='alsorozsdas-dos',cv=$('#c'),vis=cv.getContext('2d'),buf=document.createElement('canvas'),g=buf.getContext('2d');
+let L,mode='boot',stack=[],text=[],tTop=0,flash='',snd=false,bootN=0,nhard=false,picId=0;
+// Two logical layouts: the classic landscape screen and a portrait one for phones
+function layout(){const port=innerWidth<620&&innerHeight>innerWidth;
+ if(port){const W=256,H=clamp(Math.floor((innerHeight-64)/(innerWidth/W)),430,620);L={port,W,H,pic:[6,6],st:[0,112,W],tx:[6,170,30,8],tp:12,mn:[6,170+8*12+4*12+14,Math.floor((H-170-12*12-20)/16)],mp:16,mw:244,det:4}}
+ else L={port,W:640,H:400,pic:[20,20],st:[200,20,424],tx:[310,143,39,13],tp:13,mn:[25,143,16],mp:15,mw:228,det:5};
+ buf.width=L.W;buf.height=L.H;const room=innerHeight-(port?58:62),s=Math.min(innerWidth/L.W,port?9:room/L.H,2.6),dpr=devicePixelRatio||1,k=Math.max(1,Math.ceil(s*dpr));cv.width=L.W*k;cv.height=L.H*k;cv.style.width=Math.floor(L.W*s)+'px';cv.style.height=Math.floor(L.H*s)+'px'}
+
+// ---------- bitmap text: 8x8 glyphs, Hungarian accents composed on the fly ----------
+const ACC={á:'a1',é:'e1',í:'i1',ó:'o1',ú:'u1',ö:'o2',ü:'u2',ő:'o3',ű:'u3',Á:'A1',É:'E1',Í:'I1',Ó:'O1',Ú:'U1',Ö:'O2',Ü:'U2',Ő:'O3',Ű:'U3'},MARK={1:[0x30,0x18],2:[0x36,0],3:[0x6c,0x36]},SUB={'„':'"','”':'"','–':'-','−':'-','→':'>','↔':'-','…':'.','▸':'>','’':"'",'\u00a0':' ','\u202f':' '};
+function put(x,y,s,c,z=1){g.fillStyle=c;for(let ch of String(s)){ch=SUB[ch]||ch;const a=ACC[ch],b=(a?a[0]:ch).charCodeAt(0)-32;if(b>=0&&b<95){const low=a&&a[0]>='a';for(let r=0;r<8;r++){const v=low&&r<2&&a[0]=='i'?0:parseInt(FONT.substr(b*16+r*2,2),16);row(x,y+r*z,v,z)}if(a)MARK[a[1]].forEach((v,i)=>row(x,y+(i-(low?1:3))*z,v,z))}x+=8*z}return x}
+function row(x,y,v,z){for(let i=0;i<8;i++)if(v>>i&1)g.fillRect(x+i*z,y,z,z)}
+function wrap(s,n){const o=[];for(const p of String(s).split('\n')){let l='';for(const w of p.split(' ')){if((l+' '+w).trim().length>n){if(l)o.push(l);l=w}else l=l?l+' '+w:w}o.push(l)}return o}
+const say=(...a)=>{text=a.flat().filter(Boolean).map(x=>typeof x=='string'?{t:x}:x);tTop=0};
+const strip=s=>s.replace(/<[^>]+>/g,'');
+
+// ---------- room pictures: crop of the village drawing, reduced to a 216 colour palette ----------
+const CROP={lake:'6 283 172 108',forest:'136 210 172 108',farm:'272 208 160 100',home:'428 236 192 120',neigh:'572 224 160 100',shop:'684 224 144 90',pub:'782 226 144 90',hall:'880 160 224 140',junk:'986 222 144 90',town:'1056 156 144 90'};
+const BAY=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+const carSvg=()=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="40 -30 470 294" width="160" height="100"><rect x="0" y="-60" width="600" height="400" fill="#182848"/><path d="M0 213h600v90H0z" fill="#384048"/><path d="M60 170V122l120-22 60-62h140l34 60 72 14 8 58z" fill="${S.car.p.door?'#6a2a1c':'#26365c'}" stroke="${S.car.p.door?'#d8502c':'#8d97ad'}" stroke-width="4"/>${ORDER.map(p=>{const P=S.car.p[p];return P?`<g fill="${cc(P.c)}" stroke="${/fill="none"/.test(SH[p])?cc(P.c):'#101828'}" stroke-width="2" opacity="${p=='door'||p=='hood'?.45:1}">${SH[p]}</g>`:''}).join('')}</svg>`;
+function farmSvg(){const n=S.plots.length,c=n>4?2:1;return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100" width="160" height="100"><rect width="160" height="100" fill="${season(S)==3?'#e8eef4':'#8fb957'}"/>${S.plots.map((p,i)=>{const rows=Math.ceil(n/(n>2?2:1)),w=n>2?74:150,h=Math.min(44,(96-rows*3)/rows),x=4+(n>2?i%2*78:0),y=3+Math.floor(i/(n>2?2:1))*(h+3);return plotArt(p).replace('<svg ',`<svg x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" `)}).join('')}</svg>`}
+let picBuf=null,picKey='';
+function picture(svg,w,h,done){const id=++picId,im=new Image();im.onload=()=>{if(id!=picId)return;const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(im,0,0,w,h);try{const d=x.getImageData(0,0,w,h),p=d.data;for(let i=0;i<p.length;i+=4){const n=i/4,t=(BAY[(n%w)%4+(Math.floor(n/w)%4)*4]/16-.47)*40;for(let k=0;k<3;k++)p[i+k]=clamp(Math.round((p[i+k]+t)/51),0,5)*51}x.putImageData(d,0,0)}catch{}done(c)};im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)}
+function refreshPic(){if(mode!='game'||!S)return;const v=stack.at(-1)?.pic||stack.find(m=>m.pic)?.pic||'';const svg=v=='car'||S.rally?carSvg():v=='farm'?farmSvg():scene(CROP[S.loc],160,100);if(svg==picKey)return;picKey=svg;picture(svg,160,100,c=>{picBuf=c;draw()})}
+
+// ---------- menu items ----------
+const it=(id,a,l,d='',x='')=>{const off=why(S,id,a);let t='';try{t=hm(Math.max(1,ACT[id][0](S,a)))}catch{}return {l,off,d:strip(d),m:[x,t].filter(Boolean).join(', '),run:()=>go(id,a)}};
+// Paid work: the current wage stays visible even while the entry is greyed out
+const wage=(id,v,l,d)=>({...it(id,undefined,l,d,'Bér: '+ft(v)),keep:1});
+const sub=(l,f,d='',pic)=>({l:l+' ▸',d,open:()=>push(f,l,pic)}),info=(l,d='')=>({l,d,off:' '}),cond=(c,x)=>c?[x].flat():[];
+const push=(f,title,pic)=>{stack.push({f,title,i:0,top:0,pic});fixSel(1);refreshPic();draw()};
+const cur=()=>stack.at(-1),items=()=>{const M=cur();return M.cache||(M.cache=M.f().filter(Boolean))};
+const buyUp=(...k)=>k.filter(u=>!has(S,u)).map(u=>it('up',u,UPS[u].n,UPS[u].d,ft(upPrice(S,u))));
+const due=b=>{const d=b.due-S.day;return d<0?`${-d} napja lejárt!`:d?`Még ${d} nap.`:'Ma esedékes!'};
+const ppl=()=>Object.keys(NPCS).filter(n=>NPCS[n].loc==S.loc);
+function root(){const p=ppl(),home=S.loc=='home';return [
+ p.length?sub('Megszólítok valakit',()=>p.map(n=>sub(NPCS[n].n,()=>talkM(n),`Viszony: ${r0(S.rel[n])}/100.${quest(S,n)?' Kérése van.':''}`)),p.map(n=>NPCS[n].n).join(', ')):{l:'Megszólítok valakit',off:'Nincs itt senki.'},
+ sub('Tárgyhasználat',useM,S.loc=='home'?'Evés, ivás, alvás, mosakodás, fűtés, készlet.':'Evés, ivás, készlet.'),sub('Továbbmegyek',moveM,`Jármű: ${VEH[S.bus?'bus':S.ride].n}.`),...localM(),
+ ...cond(home,[sub('A Zsuga',carM,carMissing(S).length?`Hiányzik ${carMissing(S).length} alkatrész.`:carWhy(S)||'Üzemkész.','car'),
+ sub('Gazdaság',farmM,'Parcellák, jószág.','farm'),sub('Pince, feldolgozás',cellarM,S.proc.length?S.proc.map(p=>p.n+': '+(p.end-S.day)+' nap').join(', ')+'.':'Lekvár, savanyítás, sajt, cefre.'),
+  it('shed',undefined,'Átkutatom a fészert',`Eddig ${S.shedN}/8 alkalom.`)]),sub('Várok',()=>[60,180].map(m=>it('wait',m,`Várok ${m/60} órát`,'Semmi nem történik, de az idő telik.'))),sub('Egyéb',otherM,'Számlák, munkák, célok, alkalmazottak, mentés.')]}
+const talkM=n=>{const q=quest(S,n),N=NPCS[n];return [it('talk',n,'Beszédbe elegyedek vele','Hír, piaci tipp, jobb viszony.'),q?it('quest',n,q.need?'Odaadom, amit kért':'Segítek neki',q.t,q.pay?ft(q.pay):''):{l:'Segítek neki',off:(S.q[n]||0)>=QUESTS[n].length?'Már mindenben segítettél.':`Majd ${questGate[S.q[n]||0]} pontos viszonynál kér valamit.`},...N.likes.map(i=>it('gift',{n,i},'Adok: '+ITEMS[i].n.toLowerCase(),`Szereti. Nálad: ${fq(inv(S,i))}.`)),info('40 ponttól',N.p40),info('75 ponttól',N.p75)]};
+const foods=()=>Object.keys(S.inv).filter(i=>ITEMS[i].eat&&inv(S,i)>=1);
+const DRINKS=[['coffee','Megiszom egy kávét'],['beer','Megiszom egy sört']];
+const eatM=()=>{const o=[...foods().map(i=>it('eat',i,ITEMS[i].n,`Van: ${fq(inv(S,i))} ${ITEMS[i].u}.`)),...DRINKS.filter(x=>inv(S,x[0])>=1).map(x=>it(x[0],undefined,x[1],`Van: ${fq(inv(S,x[0]))}.`))];return o.length?o:[info('Nincs nálad étel vagy ital','Bolt, vagy otthon a Konyha.')]};
+const useM=()=>{return [sub('Eszem, Iszom',eatM,[...foods(),...DRINKS.map(x=>x[0]).filter(i=>inv(S,i)>=1)].map(i=>ITEMS[i].n.toLowerCase()).join(', ')||'Nincs nálad étel vagy ital.'),...cond(['home','neigh','farm','hall'].includes(S.loc),it('drink',undefined,S.loc=='hall'?'Iszom a csapból':'Iszom a kútból','Ingyen van.')),
+ ...cond(S.loc=='home',[it('sleep',undefined,'Alszom az ágyban','Hideg házban rosszul pihensz.'),it('fire',undefined,'Megrakom a kályhát',`Bent ${r0(S.house.t)} fok. Fa: ${fq(inv(S,'wood'))} köteg. Tűz: ${hm(S.house.fire*60)}.`),it('wash',undefined,'Megmosakszom'),...cond(has(S,'tv'),it('tv',undefined,'Tévézek'))]),
+ ...cond(inv(S,'med')>=1,it('med',undefined,'Beveszem a gyógyszert',`Van: ${fq(inv(S,'med'))}.`)),
+ sub('Teljes készlet',()=>Object.keys(S.inv).map(i=>{const I=ITEMS[i],b=Object.keys(I.sell||{}).map(k=>[k,price(S,i,k)]).sort((a,b)=>b[1]-a[1]).slice(0,3);return {l:`${I.n}: ${fq(inv(S,i))} ${I.u}`,d:(b.map(x=>LOCS[x[0]].n+' '+ft(x[1])).join(', ')||'Saját használatra.')+(I.sell?.town?(S.mark[i]?' Piacra vihető. (Enter: mégsem)':' Enter: az alkalmazott piacra viheti.'):''),run:I.sell?.town?()=>{go('mark',i)}:null,c:S.mark[i]?PAL.lg:0}}),'Minden otthon van.')]};
+function moveM(){const bus=S.bus||S.ride=='walk'||S.ride=='bike';return [...Object.keys(LOCS).filter(l=>l!=S.loc).map(l=>{const b=bus&&(l=='town'||S.loc=='town'),a=b?{to:l,bus:true}:{to:l},x=it('go',a,LOCS[l].n,LOCS[l].d+(isOpen(S,l)?'':` ZÁRVA (${LOCS[l].open.join('-')}).`),b?'busz 90 Ft':'');if(!isOpen(S,l))x.c=PAL.lr;return x}),...cond(S.loc=='home',sub('Járművet váltok',rideM,'Most: '+VEH[S.ride].n))]}
+const rideM=()=>['walk','bike','moped','car','van','tractor'].filter(v=>v=='walk'||v=='car'||S.veh[v]).map(v=>({...it('ride',v,(S.ride==v?'* ':'')+VEH[v].n,`${VEH[v].v} km/ó, ${VEH[v].cap} kg.${VEH[v].tank?` Tank: ${fq(v=='car'?S.car.f:S.veh[v].f)}/${VEH[v].tank} l.`:''}${S.veh[v]?` Állapot ${r0(S.veh[v].c)}%.`:''}`)}));
+const boardM=()=>S.board.length?S.board.map(j=>it('take',j.id,j.n,`${j.n}. ${ft(j.pay)}, ${j.d} nap.${j.t=='septic'?' Traktor és tartály kell.':j.t=='haul'?' A városban veszed fel.':''}`)):[info('Üres a tábla','Holnap lesz új.')];
+const buyM=ids=>()=>ids.map(i=>sub(ITEMS[i].n,()=>[1,5,20].map(q=>it('buy',{i,q},`${q} ${ITEMS[i].u}`,`Szabad hely: ${S.loc=='home'?'bőven':r0(freeIn(S))+' kg'}.`,ft(buyPrice(S,i)*q))),`${ft(buyPrice(S,i))}/${ITEMS[i].u}, ${fq(ITEMS[i].w)} kg. Van: ${fq(inv(S,i))}.`));
+const sellM=()=>{const l=Object.keys(S.inv).filter(i=>ITEMS[i].sell?.[S.loc]);return l.length?l.map(i=>{const I=ITEMS[i],tr=S.mk[i]/(1+(S.sat[i]||0));return sub(I.n,()=>{const m=Math.min(inv(S,i),Math.floor(freeOut(S)/I.w*10)/10),al=I.w<1||!Number.isInteger(inv(S,i))?m:Math.floor(m);return al>0?[...new Set([al,10,1].filter(q=>q<=al))].map(q=>it('sell',{i,q},`${fq(q)} ${I.u}`,'Sok árutól leesik az ár.',ft(sellTotal(S,i,q,S.loc)))):[info('Ebből nem hoztál többet','Otthon újra megrakodhatsz.')]},`${ft(price(S,i,S.loc))}/${I.u}. Van: ${fq(inv(S,i))}.${tr>1.12?' Jó ár!':tr<.8?' Nyomott ár.':''}`)}):[info('Nincs itt eladható árud','A Tárgyhasználat, Teljes készlet mutatja, mi hol kel el.')]};
+const billM=()=>S.bills.length?S.bills.map((b,k)=>it('bill',k,b.n,due(b),ft(b.a))):[info('Nincs számlád',`A következők ${14-S.day%14} nap múlva jönnek.`)];
+const jobHere=()=>S.jobs.filter(j=>j.loc==S.loc||S.loc=='town'&&j.t=='haul'&&!j.got).map(j=>S.loc=='town'&&j.loc!='town'?it('load2',j.id,'Felpakolom az árut',j.n):it('deliv',j.id,j.t=='work'?'Nekiállok a munkának':'Átadom, amit kértek',j.n+(j.t=='item'?`, még ${j.q}`:''),ft(j.pay)));
+const kitchen=()=>Object.keys(RECIPES).filter(r=>RECIPES[r].eat).map(recipe);
+const recipe=r=>{const R=RECIPES[r];return it('cook',r,R.n,Object.keys(R.in).map(i=>`${R.in[i]} ${ITEMS[i].n.toLowerCase()}`).join(', ')+(R.out?' > '+Object.keys(R.out).map(i=>`${R.out[i]} ${ITEMS[i].n.toLowerCase()}`).join(', '):'')+(R.day?`. ${R.day} nap.`:'.'))};
+function localM(){const l=S.loc,o=[...jobHere()],B=Object.keys(ITEMS).filter(i=>ITEMS[i].buy?.[l]),X=x=>o.push(...x.flat().filter(Boolean));
+ if(l=='home')X([sub('Konyha',kitchen,'Főtt étel jobban laktat.'),
+  sub('Járművek',()=>[...rideM(),...Object.keys(S.veh).map(v=>it('vfix',v,'Szerviz: '+VEH[v].n.toLowerCase(),`Állapot ${r0(S.veh[v].c)}%.`,ft(vFix(S,v)))),...['moped','car','van','tractor'].filter(v=>v=='car'||S.veh[v]).map(v=>it('pour',v,'Tankolok: '+VEH[v].n.toLowerCase(),`Kannában ${fq(inv(S,'gas'))} l.`))],'Váltás, szerviz, tankolás kannából.'),
+  cond(has(S,'pit')&&has(S,'biz'),sub('Autóműhely',()=>S.shop.length?S.shop.map(j=>it('wshop',j.id,j.own,`${j.prob}. ${fq(j.done)}/${j.h} óra, még ${j.dead-S.day} nap.${j.paid?'':' Alkatrész '+ft(j.pc)+'.'}`,ft(j.pay))):[info('Üres a műhely','Naponta jöhet új autó.')])),cond(has(S,'phone'),sub('Telefonálok munkáért',boardM)),sub('Építkezem',()=>{const u=buyUp('insul','stove','bath','well','foil','barn','smoke','pit');return u.length?u:[info('Minden megépült')]},'Kályha, kút, istálló, akna.')]);
+ if(l=='forest')X([it('chop',undefined,'Fát vágok',`A rakás: ${S.pile} köteg.`),it('load',undefined,'Felpakolom a fát','Kötegenként 20 kg.'),it('forage',undefined,'Gyűjtögetek','Gomba, szeder, néha ócskavas.')]);
+ if(l=='lake')X([it('fish',undefined,'Horgászom','Reggel és este jobban harapnak.'),it('swim',undefined,'Úszom egyet')]);
+ if(l=='farm')X([wage('day',470*(S.rel.feri>=40?1.3:1)+lvl(S,'str')*18,'Elmegyek napszámba','Nehéz, de ebédet is adnak.'),sub('Jószágot veszek',()=>Object.keys(ANIMALS).map(a=>it('anim',a,ANIMALS[a].n,`${ANIMALS[a].d} Van: ${S.ani[a].n}/${ANIMALS[a].max}.`,ft(ANIMALS[a].p)))),it('plot',undefined,'Parcellát veszek',`Most ${S.plots.length} van, legfeljebb 8.`,ft(plotPrice(S)))]);
+ if(l=='pub')X([it('pubb',undefined,'Sörözöm és ultizom','Utána ne vezess.',ft(180)),it('pubf',undefined,'Megeszem egy pacalt','',ft(130)),sub('Munkát keresek',boardM,`${S.board.length} ajánlat a falon.`)]);
+ if(l=='hall')X([sub('Hirdetőtábla',boardM,`${S.board.length} munka.`),sub('Számlát fizetek',billM,`${S.bills.length} számlád van.`),sub('Egyéb ügyintézés',()=>[it('plot',undefined,'Parcellát veszek',`Most ${S.plots.length} van, legfeljebb 8.`,ft(plotPrice(S))),...buyUp('biz','stall','phone')],'Parcella, engedélyek, telefon.')]);
+ if(l=='shop')X([it('fuel',undefined,'Teletankolok',VEH[S.ride].tank?`${fq(tankF(S))}/${VEH[S.ride].tank} l.`:'')]);
+ if(l=='junk')X([sub('Használt alkatrész',()=>S.used.length?S.used.map((u,k)=>it('pused',k,`${PARTS[u.id][0]} ${u.c}%`,S.car.p[u.id]?`A kocsiban most ${r0(S.car.p[u.id].c)}%.`:S.stock.some(x=>x.id==u.id)?'Van a polcon.':'HIÁNYZIK a Zsugából!',ft(u.p))):[info('Mindent elvittél')],'Háromnaponta új kínálat.'),sub('Járművet veszek',()=>['moped','van','tractor'].map(v=>it('vbuy',v,VEH[v].n,`${VEH[v].v} km/ó, ${VEH[v].cap} kg.`,ft(vPrice(S,v))))),sub('Alkatrészt adok el',()=>S.stock.length?S.stock.map((p,k)=>it('psell',k,`${PARTS[p.id][0]} ${p.c}%`,'',ft(psellV(p)))):[info('Üres a polcod')]),...buyUp('still','septic','tv')]);
+ if(l=='town')X([wage('fact',1250+lvl(S,'str')*25,'Műszak a gyárban','Hétköznap, kezdés 5:30 és 9:00 között.'),sub('Új autóalkatrész',()=>Object.keys(PARTS).sort((a,b)=>(!!S.car.p[a]+S.stock.some(s=>s.id==a))-(!!S.car.p[b]+S.stock.some(s=>s.id==b))).map(p=>({...sub(PARTS[p][0],()=>[it('pbuy',{id:p,q:1},'Gyári, új','100%-os állapot.',ft(partPrice(S,p,1))),PARTS[p][3]?it('pbuy',{id:p,q:2},'Sport','Erősebb, tartósabb.',ft(partPrice(S,p,2))):0],(S.car.p[p]?`A kocsiban ${r0(S.car.p[p].c)}%.`:S.stock.some(s=>s.id==p)?'Van a polcon.':'HIÁNYZIK!')+` Ára ${ft(partPrice(S,p,1))}.`),c:S.car.p[p]||S.stock.some(s=>s.id==p)?0:PAL.lr})),'Pirossal, ami hiányzik.'),sub('Felszerelést veszek',()=>{const u=buyUp('tools','saw','coat','fridge','heater','tyrew');return u.length?u:[info('Mindened megvan')]}),it('insp',undefined,'Műszaki vizsga','Fék, futómű, gumi, lámpa: 45% felett, laza csavar nélkül.',ft(1400)),it('rally',undefined,'Rozsda-rali nevezés','Minden évszak 12. napján.',ft(800)),cond(inv(S,'mash')>=30,it('legal',undefined,'Bérfőzde','Zárjegyes pálinka.',ft(inv(S,'mash')*9))),it('fuel',undefined,'Teletankolok'),sub('Számlát fizetek',billM,`${S.bills.length} számlád van.`),sub('Hitelt törlesztek',()=>[2000,10000,1e9].map(a=>it('repay',a,a<1e9?ft(a):'Az egészet','',a<1e9?'':ft(S.loan))),`Hátralék: ${ft(S.loan)}.`),cond(!S.lic,it('lic',undefined,'Jogosítvány visszaszerzése','',ft(2200)))]);
+ if(Object.keys(ITEMS).some(i=>ITEMS[i].sell?.[l]))X([sub('Eladok',sellM,`Még ${r0(Math.min(freeOut(S),1e5))} kg-ot hoztál magaddal.`)]);if(B.length)X([sub('Vásárolok',()=>[...buyM(B)(),...(l=='shop'?[...buyUp('rod'),...cond(!S.veh.bike,it('vbuy','bike','Biciklit veszek','',ft(VEH.bike.p)))]:[])],`Szabad hely: ${r0(freeIn(S))} kg.`)]);return o}
+// Car
+const partM=p=>()=>{const P=S.car.p[p],st=S.stock.map((x,k)=>({...x,k})).filter(x=>x.id==p);return [...(P?[]:st.flatMap(x=>[it('inst',{k:x.k,f:0},`Beszerelem gondosan ${x.c}%`,'Kisebb eséllyel marad laza.'),it('inst',{k:x.k,f:1},'Összedobom gyorsan','Könnyen laza marad a csavar.')])),...cond(P,[it('fixp',p,'Felújítom',`Legfeljebb ${repCap(S)}%-ig.`,ft(fixCost(S,p))),it('rem',p,'Kiszerelem','A polcra kerül.')]),...cond(!P&&!st.length,info('Nincs ilyened','Fészer, bontó vagy városi alkatrészbolt.')),info('Mi kell elé?',PARTS[p][6].map(x=>PARTS[x][0]).join(', ')||'Semmi.')]};
+function carM(){const C=S.car;return [...['Kaszni','Motor','Hajtás','Futómű','Villamosság'].map(G=>{const ids=Object.keys(PARTS).filter(p=>PARTS[p][1]==G),m=ids.filter(p=>!C.p[p]).length;return sub(G,()=>ids.map(p=>{const P=C.p[p],s=S.stock.some(x=>x.id==p);return {...sub(`${PARTS[p][0]} ${P?r0(P.c)+'%':'--'}`,partM(p),P?(P.k?'LAZA! ':'')+`Állapot ${r0(P.c)}%${P.q==2?', sport':''}.`:s?'Nincs beszerelve, de van a polcon.':'Hiányzik.'),c:P?(P.k||P.c<35?PAL.lr:0):s?PAL.cy:PAL.gy}}),m?`Hiányzik: ${m} db.`:'Minden a helyén.')}),
+ sub('Folyadékok',()=>[['oils','Nyári olaj'],['oilw','Téli olaj'],['cwater','Víz a hűtőbe'],['anti','Fagyálló'],['bfl','Fékfolyadék']].map(x=>it('fluid',x[0],x[1],x[0]=='cwater'?'Ingyen van, de fagyban szétveti a blokkot.':`Van: ${fq(inv(S,x[0]))}.`)).concat(it('pour','car','Benzin kannából')),`Olaj: ${C.oil?({s:'nyári',w:'téli'})[C.oil]+' '+r0(Math.max(0,C.oilc))+'%':'nincs'}. Hűtő: ${{anti:'fagyálló',water:'víz'}[C.cool]||'üres'}. Fék: ${C.bf?'van':'nincs'}.`),
+ it('charge',undefined,'Akkumulátort töltök',C.p.batt?`Töltés: ${r0(C.bat)}%.`:''),it('check',undefined,'Átnézem a csavarokat','Kiderül, mi maradt laza.'),it('tight',undefined,'Meghúzom a lazákat'),
+ C.p.carb&&C.p.ign?sub('Beállítom a motort',tuneM,'Karburátor és gyújtás.'):{l:'Beállítom a motort',off:'Karburátor és gyújtáselosztó kell.'},it('crank',undefined,'Indítózok'),info('Adatok',`${carPower(S)} LE, úttartás ${r0(carHandling(S)*100)}%, benzin ${fq(C.f)} l, műszaki: ${C.insp>=S.day?C.insp-S.day+' nap':'nincs'}.`)]}
+let tn=null;function tuneM(){tn=tn||{c:r0(S.car.carb),i:r0(S.car.ign)};const n=(k,l,d)=>({l:`${l}: ◄ ${tn[k]} ►`.replace(/[◄►]/g,m=>m=='◄'?'<':'>'),d:d+' Balra és jobbra nyíl állítja.',num:v=>{tn[k]=clamp(tn[k]+v)},run:()=>{}});return [n('c','Keverék','0 sovány, 100 dús. Hidegben dúsabb kell.'),n('i','Gyújtás','0 kicsi, 100 nagy előgyújtás.'),it('tune',{...tn},'Meghallgatom'),it('crank',undefined,'Indítózok')]}
+// Farm
+function farmM(){const f=feedNeed(S);return [...S.plots.map((p,i)=>{const C=p.c&&CROPS[p.c],rd=C&&p.g>=C.days;return {...sub(`${i+1}. ${C?C.n+(rd?' ÉRETT':''):p.till?'felásva':'parlag'}`,()=>[C?it('reap',i,'Betakarítom'):0,...(!C&&p.till?Object.keys(CROPS).map(c=>it('sow',{i,c},'Vetek: '+CROPS[c].n.toLowerCase(),`${CROPS[c].days} nap, kb. ${CROPS[c].y} kg.`,ft(CROPS[c].seed))):[]),!C&&!p.till?it('till',i,'Felásom'):0,it('fert',i,'Megtrágyázom')],`Víz ${r0(p.w)}%, talajerő ${r0(p.f)}%${C?`, gyom ${r0(p.weed)}%, egészség ${r0(p.hp)}%. ${rd?'Beérett!':`Még kb. ${Math.ceil(C.days-p.g)} nap.`}`:'.'}`),c:rd?PAL.lg:C&&p.w<22?PAL.lr:0}}),it('water',undefined,'Meglocsolom mindet'),it('weed',undefined,'Megkapálom mindet'),it('pick',undefined,'Gyümölcsöt szedek',`Érett: ${r0(S.tree)} kg.`),it('feed',undefined,'Megetetem a jószágot',`${Object.keys(ANIMALS).filter(a=>S.ani[a].n).map(a=>S.ani[a].n+' '+ANIMALS[a].n.toLowerCase()).join(', ')}. Kell ${fq(f)} kg, van ${fq(inv(S,'feed')+inv(S,'corn'))}.`),it('coll',undefined,'Begyűjtök',`${S.eggs||0} tojás, ${Math.floor(S.milk||0)} l tej, ${Math.floor(S.honey||0)} méz.`),...cond(S.ani.pig.n,it('pig',undefined,'Disznót vágok',`A malac ${S.ani.pig.age} napos.`))]}
+const cellarM=()=>[...Object.keys(RECIPES).filter(r=>!RECIPES[r].eat).map(recipe),...cond(has(S,'still'),it('still',undefined,'Kifőzöm a cefrét','Illegális. Sötétben kevesebben érzik.')),...S.proc.map(p=>info(p.n,`Még ${p.end-S.day} nap.`))];
+// Misc
+const workM=()=>Object.keys(WORKERS).map(w=>{const W=WORKERS[w],t=S.work[w];return t?sub(`${W.n}: ${TASKS[t].toLowerCase()}`,()=>[...Object.keys(TASKS).map(k=>({l:(t==k?'* ':'')+TASKS[k],d:W.s[k]?`Teljesítmény: ${r0(W.s[k]*100)}%.`:'',run:()=>{go('task',{w,t:k});stack.pop();fixSel();draw()}})),it('fireW',w,'Elküldöm')],`${ft(W.wage)} naponta. ${W.d}`):it('hire',w,'Felveszem: '+W.n,`${W.d} ${ft(W.wage)} naponta.`)});
+const otherM=()=>[sub('Nagyapa füzete',()=>GOALS.map(x=>({l:(S.goals[x[0]]?'[x] ':'[ ] ')+x[1],d:S.goals[x[0]]?`Kész a(z) ${S.goals[x[0]]}. napon.`:`${x[2]} (${ft(x[3])})`,c:S.goals[x[0]]?PAL.gn:0,run:()=>{}})),`${Object.keys(S.goals).length}/${GOALS.length} kész.`),sub('Vállalt munkák',()=>S.jobs.length?S.jobs.map(j=>info(j.n,`${j.n}. ${LOCS[j.loc].n}, ${ft(j.pay)}, ${j.dead>S.day?`még ${j.dead-S.day} nap`:'ma lejár'}.${j.t=='haul'?j.got?' Nálad van.':' A városban vár.':''}`)):[info('Nincs vállalt munkád','Kocsma, községháza.')],`${S.jobs.length} db.`),sub('Számlák',billM,`${S.bills.length} db. Hitel: ${ft(S.loan)}.`),sub('Alkalmazottak',workM,has(S,'biz')?'Éjfélkor elszámolnak.':'Vállalkozói engedély kell hozzá.'),sub('Tudásom',()=>Object.keys(SKILLS).map(k=>info(`${SKILLS[k]}: ${lvl(S,k)}`,lvl(S,k)>9?'Ennél jobb nem lehetsz.':`Következő szint: ${r0(S.sk[k])}/${xpFor(lvl(S,k)+1)}.`))),sub('A falu',()=>Object.keys(NPCS).map(n=>info(`${NPCS[n].n}: ${r0(S.rel[n])}`,`${LOCS[NPCS[n].loc].n}. Szereti: ${NPCS[n].likes.map(i=>ITEMS[i].n.toLowerCase()).join(', ')}.`)),`Lajos gyanúja: ${r0(S.sus)}/100.`),{l:'Napló',d:'Az utolsó események.',run:()=>{say(S.log.slice(0,14).flatMap(l=>[{t:`${l.d+1}. nap ${clock(l.m)}: ${l.t}`,c:COL[l.k]}]));draw()}},{l:'Mentéskód',d:'Átvitel másik gépre vagy a másik felületre.',run:()=>{$('#code').value=enc(S);$('#dlg').showModal()}},{l:'Hang: '+(snd?'be':'ki'),d:'PC speaker.',run:()=>{snd=!snd;beep(660);cur().cache=null;draw()}},sub('Kilépek a főmenübe',()=>[{l:'Igen, kilépek',d:'Az állás el van mentve.',run:()=>{mode='title';titleMenu()}},{l:'Nem',run:back}])];
+
+// ---------- flow ----------
+const COL={good:PAL.lg,bad:PAL.lr,goal:PAL.cy};
+const MOOD={home:'A porta előtt állsz. A garázsból olajszag jön, a konyhából semmi.',neigh:'Juliska néni a kerítésnél áll. Mindig a kerítésnél áll.',shop:'A csengő megszólal az ajtó fölött. Marika fel sem néz a rejtvényből.',pub:'Füst, sörszag, a sarokban ultiznak. Öcsi már törli a poharat.',hall:'A folyosón linóleum, a falon kifakult plakátok. Irénke kávét kavar.',junk:'Rozsdás kasznik emeletekben. Béla az egyikben ül, és úgy tesz, mintha vezetne.',farm:'Sár, trágya, kukoricaillat. Feri bá a traktorra könyököl.',forest:'Csend van, csak egy harkály dolgozik nálad is többet.',lake:'A nád zizeg, a csónak félig a vízben rohad.',town:'Panelek, gyárkémény, piaci zsivaj. Senki sem köszön.'};
+function arriveText(){const p=ppl();return [MOOD[S.loc],isOpen(S,S.loc)?'':{t:`Most zárva van (${LOCS[S.loc].open.join('-')}).`,c:PAL.lr},...warn()]}
+function warn(){const o=[],b=t=>o.push({t,c:PAL.lr}),n=S.need;for(const x of S.bills)if(x.due-S.day<=2)b(`${x.n}: ${due(x)}`);if(n.warm<35)b('Fázol. Gyújts be, vagy menj fedél alá!');if(n.food<20)b('Korog a gyomrod.');if(n.water<20)b('Kiszáradt a szád.');if(n.energy<20)b('Alig állsz a lábadon.');const d=S.plots.filter(p=>p.c&&p.w<22).length,r=S.plots.filter(p=>p.c&&p.g>=CROPS[p.c].days).length;if(d)b(`${d} parcella kiszárad.`);if(r)o.push({t:`${r} parcella beérett.`,c:PAL.lg});if(S.car.cool=='water'&&S.wx[1].t<4&&!has(S,'heater'))b('Víz van a Zsuga hűtőjében, és fagy jön!');if(S.alc>.2)b('Ittas vagy. Ne vezess.');if(rallyDay(S))o.push({t:'Ma van a Rozsda-rali!',c:PAL.cy});return o}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}},load=()=>{try{const o=JSON.parse(localStorage.getItem(KEY));return o&&o.v===1&&o.need?o:null}catch{return null}};
+const enc=o=>btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))),dec=t=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.trim()),c=>c.charCodeAt(0))));
+let ac;function beep(f,d=.04){if(!snd)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),v=ac.createGain();o.type='square';o.frequency.value=f;v.gain.value=.03;o.connect(v).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch{}}
+const toRoot=()=>{stack=[{f:root,title:'',i:0,top:0}];fixSel(1)};
+function enter(){mode='game';tn=null;toRoot();after(true)}
+function go(id,a){const l0=S.loc,t0=S.day*1440+S.min;run(S,id,a);save();stack.forEach(m=>m.cache=null);const dt=S.day*1440+S.min-t0;if(id=='crank'||id=='tune')tn=null;
+ const out=S.last.map(x=>({t:x.t,c:COL[x.k]}));beep(S.last.some(x=>x.k=='bad')?180:880);
+ if(S.loc!=l0||id=='go'){toRoot();after(true,out)}else{if(id!='mark'&&id!='task')say(out,dt>=30?{t:`Eltelt ${hm(dt)}.`,c:PAL.gy}:'');
+  // leave one-shot submenus once their action is done
+  if(['inst','rem','reap','sow','till','hire','fireW','quest'].includes(id)&&!S.last.some(x=>x.k=='bad')&&stack.length>1&&!(id=='till'||id=='hire'))stack.pop();after(false)}}
+// Decide which modal menu (event, rally, game over) sits on top
+function after(fresh,out=[]){stack=stack.filter(m=>!m.modal);
+ if(S.over){say({t:S.over.t,c:PAL.lr},S.over.x,`${S.day+1} nap, ${ft(S.st.earned)} bevétel.`);stack=[{modal:1,i:0,top:0,title:'Vége',f:()=>[{l:'Főmenü',run:()=>{try{localStorage.removeItem(KEY)}catch{}S=null;mode='title';titleMenu()}}]}]}
+ else if(S.ev.length){const e=EVENTS[S.ev[0].id];say(out,{t:e.t,c:PAL.cy},e.x(S));stack.push({modal:1,i:0,top:0,title:'Mit teszel?',f:()=>e.c.map((c,i)=>({l:c[0],d:c[0].length>27?c[0]:'',off:c[2]&&!c[2](S)?'Ehhez most nincs meg, ami kell.':'',run:()=>go('event',i)}))})}
+ else if(S.rally){const R=S.rally,al=[...R.r.map(r=>({n:r.n,t:r.t})),{n:'TE',t:R.t,me:1}].sort((a,b)=>a.t-b.t),end=R.k>=RALLY.length,q=RALLY[R.k];
+  say(R.log.length?{t:R.log.at(-1).m,c:PAL.cy}:'',end?{t:`${R.pos}. hely!${R.pr?' Díj: '+ft(R.pr)+'.':''}`,c:PAL.lg}:{t:`${R.k+1}. szakasz: ${q[0]}, ${q[1]}.`},R.k?al.map((r,i)=>({t:`${i+1}. ${r.n.slice(0,L.port?18:24)} ${i?'+'+r0(r.t-al[0].t):''}`,c:r.me?PAL.yl:PAL.gy})):'Nyolcan álltok a rajtnál. Remeg a kormány, vagy te.');
+  stack.push({modal:1,i:end?0:1,top:0,title:'Rozsda-rali',f:()=>end?[{l:'Vissza a parkolóba',run:()=>go('rallyEnd')}]:[['Óvatosan','Biztos célba érés, lassabb idő.'],['Versenytempó','Kevés kockázat, jó idő.'],['Padlógáz','Gyors, de könnyen az árokban végzed.']].map((c,i)=>({l:c[0],d:c[1],run:()=>go('stage',i)}))})}
+ else if(fresh)say(out,arriveText());
+ fixSel();refreshPic();draw()}
+function fixSel(first){const M=cur(),I=items();if(first){const k=I.findIndex(x=>!x.off);M.i=k<0?0:k}M.i=clamp(M.i,0,Math.max(0,I.length-1))}
+function back(){if(cur().modal||mode!='game'){if(mode=='title'&&stack.length>1)stack.pop();draw();return}if(stack.length>1){stack.pop();cur().cache=null;tn=null;fixSel();refreshPic()}draw()}
+function titleMenu(){S=S||load();stack=[{title:'',i:0,top:0,f:()=>[load()?{l:'Játék folytatása',d:'Onnan, ahol abbahagytad.',run:()=>{S=load();enter()}}:0,sub('Új játék',()=>[...Object.keys(BACK).map(b=>({l:BACK[b].n,d:`${BACK[b].d} ${ft(BACK[b].money)}.`,run:()=>{S=newGame({back:b,hard:nhard});save();mode='game';toRoot();say('Nagyapa meghalt. Rád hagyta a házat, a garázst, egy félig szétszedett Zsugát és 48 000 Ft hitelt.','Reggel hét van, hűvös a ház, és korog a gyomrod.',{t:'Rakd össze az autót, éld túl a telet, és nyerd meg a Rozsda-ralit!',c:PAL.cy});refreshPic();draw()}})),{l:'Kemény mód: '+(nhard?'igen':'nem'),d:'Ha meghalsz vagy elárverezik a házat, vége.',run:()=>{nhard=!nhard;cur().cache=null;draw()}}],load()?'A régi állás felülíródik.':'Három közül választhatsz, ki voltál eddig.'),{l:'Mentéskód betöltése',d:'Másik gépről vagy a másik felületről.',run:()=>{$('#code').value='';$('#dlg').showModal()}}]}];picKey='';titlePic();draw()}
+let titleBuf=null;function titlePic(){const T=S||newGame({seed:7}),keep=S;S=T;const m=T.min,l=T.loc,w=T.wx[0],x=T.ev;T.min=1090;T.loc='home';T.wx[0]={t:8,k:'sun'};const p=L.port;const v=scene(p?'330 130 420 275':'250 150 640 255',L.W,p?168:255);T.min=m;T.loc=l;T.wx[0]=w;S=keep;picture(v,L.W,p?168:255,c=>{titleBuf=c;draw()})}
+
+// ---------- drawing ----------
+function frame(x,y,w,h){g.strokeStyle=PAL.dk;g.lineWidth=1;g.strokeRect(x+.5,y+.5,w,h)}
+function need(x,y,l,v,n){put(x,y,l,v<18?PAL.lr:PAL.gy);const b=x+(L.port?58:80);for(let i=0;i<n;i++){const p=i/n*100;g.fillStyle=p<v?(p<25?PAL.rd:p<70?PAL.yl:PAL.gn):'#202020';g.fillRect(b+i*2,y-1,1,10)}}
+function draw(){g.fillStyle='#000';g.fillRect(0,0,L.W,L.H);const p=L.port;
+ if(mode=='boot'){['Starting MS-ROZSDA...','','HIMEM is testing extended memory...done.','C:\\>cd jatekok','C:\\JATEKOK>rozsda.exe'].slice(0,bootN).forEach((s,i)=>put(8,12+i*12,s.slice(0,p?31:79),PAL.gy));return flip()}
+ if(mode=='title'){if(titleBuf)g.drawImage(titleBuf,0,p?64:0);const z=p?2:5,w=11*8*z,x=(L.W-w)/2,y=p?26:52;put(x+z,y+z,'ALSÓROZSDÁS','#000',z);put(x,y,'ALSÓROZSDÁS',PAL.yl,z);if(!p)put(L.W/2-124,y+50,'Vidéki élet, rozsda, rali, 1991',PAL.wh);menu(p?24:200,p?250:276,p?12:6,p?15:15,p?208:240);const I=items()[cur().i];wrap(I?.off||I?.d||'',p?30:60).forEach((s,i)=>put(p?8:80,(p?440:374)+i*11,s,PAL.gy));return flip()}
+ if(!S)return flip();const [px,py]=L.pic;if(picBuf)g.drawImage(picBuf,px,py);frame(px-2,py-2,163,103);
+ const day=`${SEASONS[season(S)].toLowerCase()} ${sday(S)}.`,we=`${r0(temp(S))} fok`,sky=S.wx[0].k=='sun'&&isDark(S)?'derült':WX[S.wx[0].k],N=['Jóllakott','Folyadék','Energia','Testhő','Tisztaság','Kedély','Egészség'],NS=['Étel','Ital','Erő','Testhő','Tiszta','Kedély','Egészs'],v=Object.keys(NEEDS).map(k=>S.need[k]);
+ if(p){[[ft(S.money),PAL.yl],[clock(S.min),PAL.wh],[day,PAL.gy],[DAYS[S.day%7],PAL.gy],[we,PAL.gy],[sky,PAL.gy],[`${year(S)}. év`,PAL.gy]].forEach((s,i)=>put(174,8+i*14,s[0],s[1]));v.forEach((x,i)=>need(6+i%2*124,116+(i>>1)*12,NS[i],x,30))}
+ else{const X=L.st[0];frame(X-6,18,424,103);put(X,27,S.bus?LOCS[S.loc].n+' (busszal)':LOCS[S.loc].n,PAL.yl);const m=ft(S.money);put(612-m.length*8,27,m,PAL.yl);put(X,42,`${year(S)}. év, ${day}, ${DAYS[S.day%7]}, ${clock(S.min)}`,PAL.wh);const w=`${we}, ${sky}`;put(612-w.length*8,42,w,PAL.gy);v.forEach((x,i)=>need(X+(i%2)*212,60+(i>>1)*15,N[i],x,60))}
+ // text window with paging, then details of the selected entry
+ const [tx,ty,cols,rows]=L.tx,ln=text.flatMap(t=>wrap(t.t,cols).map(s=>({s,c:t.c||PAL.yl})));textLen=ln.length;tTop=clamp(tTop,0,Math.max(0,ln.length-rows));ln.slice(tTop,tTop+rows).forEach((l,i)=>put(tx,ty+i*L.tp,l.s,l.c));
+ if(tTop+rows<ln.length)put(tx+(cols-9)*8,ty+rows*L.tp-2,'Szóköz >>',PAL.cy);const dy=ty+rows*L.tp+10;g.fillStyle=PAL.dk;g.fillRect(tx,dy-3,cols*8,1);
+ const I=items()[cur().i];if(I){const D=[...(I.off&&I.off!=' '?wrap(I.off,cols).map(s=>[s,PAL.lr]):[]),...(I.d?wrap(I.d,cols).map(s=>[s,PAL.gy]):[])];const m=I.off&&!I.keep?'':I.m;D.slice(0,L.det-(m?1:0)).forEach((d,i)=>put(tx,dy+4+i*L.tp,d[0],d[1]));if(m)put(tx,dy+4+Math.min(D.length,L.det-1)*L.tp,m,PAL.wh)}
+ menu(L.mn[0],L.mn[1],L.mn[2],L.mp,L.mw);
+ if(!p){frame(18,134,272,252);frame(302,134,322,252)}
+ flip()}
+let hit=[],textLen=0;
+function menu(x,y,rows,mp,mw){const M=cur(),I=items();hit=[];if(M.title){put(x,y,M.title.slice(0,Math.floor(mw/8)),PAL.cy);y+=mp;rows--}if(M.i<M.top)M.top=M.i;if(M.i>=M.top+rows)M.top=M.i-rows+1;M.top=clamp(M.top,0,Math.max(0,I.length-rows));const max=Math.floor(mw/8);
+ I.slice(M.top,M.top+rows).forEach((t,k)=>{const i=M.top+k,Y=y+k*mp;if(i==M.i){g.fillStyle=PAL.sel;g.fillRect(x-3,Y-3,mw+6,mp-1)}let s=t.l;if(s.length>max)s=s.endsWith('▸')?s.slice(0,max-2)+' ▸':s.slice(0,max-1)+'.';put(x,Y,s,t.off?PAL.gy:t.c||PAL.yl);hit.push({i,x:x-3,y:Y-3,w:mw+6,h:mp})});
+ if(M.top)put(x+mw+4,y,'^',PAL.cy);if(M.top+rows<I.length)put(x+mw+4,y+(rows-1)*mp,'v',PAL.cy)}
+let srT='';function flip(){vis.imageSmoothingEnabled=false;vis.drawImage(buf,0,0,cv.width,cv.height);if(mode!='boot'&&stack.length){const I=items()[cur().i],t=(mode=='game'?text.map(x=>x.t).join(' ')+' ':'')+(I?`Kijelölve: ${I.l.replace('▸','almenü')}. ${I.off||I.d||''}`:'');if(t!=srT){srT=t;$('#sr').textContent=t}}}
+
+// ---------- input ----------
+function key(k){if(mode=='boot'){mode='title';titleMenu();return}
+ const M=cur(),I=items(),n=I.length,t=I[M.i];
+ if(k=='ArrowDown'||k=='ArrowUp'){if(n)M.i=(M.i+(k=='ArrowDown'?1:n-1))%n;beep(440,.015)}
+ else if(k=='Home')M.i=0;else if(k=='End')M.i=n-1;
+ else if((k=='ArrowLeft'||k=='ArrowRight')&&t?.num){t.num(k=='ArrowRight'?2:-2);M.cache=null}
+ else if(k=='ArrowLeft'||k=='Escape'||k=='Backspace')return back();
+ else if(k=='ArrowRight'&&t?.open&&!t.off)return t.open();
+ else if(k=='PageDown'||k==' ')tTop=tTop+L.tx[3]>=textLen?0:tTop+L.tx[3]-1;else if(k=='PageUp')tTop-=L.tx[3]-1;
+ else if(k=='Enter'&&t){if(t.off){beep(140,.09);if(t.off!=' '&&mode=='game')say({t:t.off,c:PAL.lr})}else if(t.open){beep(660);return t.open()}else if(t.run){t.run();return}}
+ draw()}
+document.addEventListener('keydown',e=>{if($('#dlg').open)return;if(e.altKey&&e.key.toLowerCase()=='s'&&mode=='game'){e.preventDefault();save();say({t:'Állás elmentve.',c:PAL.cy});return draw()}if(e.ctrlKey||e.metaKey||e.altKey)return;if(e.target.tagName=='BUTTON'&&(e.key=='Enter'||e.key==' '))return;if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Escape',' ','PageUp','PageDown','Home','End','Backspace'].includes(e.key)){e.preventDefault();key(e.key)}else if(mode=='boot')key(e.key)});
+$('#k').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b)key(b.dataset.k)});
+const pos=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*L.W,(e.clientY-r.top)/r.height*L.H]},at2=e=>{const [x,y]=pos(e);return hit.find(h=>x>=h.x&&x<h.x+h.w&&y>=h.y&&y<h.y+h.h)};
+// Mouse: hover selects, click runs. Touch: first tap selects, second tap runs.
+cv.addEventListener('pointermove',e=>{if(e.pointerType!='mouse'||mode=='boot'||!stack.length)return;const h=at2(e);cv.style.cursor=h?'pointer':'default';if(h&&h.i!=cur().i){cur().i=h.i;draw()}});
+cv.addEventListener('pointerup',e=>{if(mode=='boot')return key('Enter');const h=at2(e);if(h){const same=cur().i==h.i;cur().i=h.i;const t=items()[h.i];if(t?.num){const [x]=pos(e);return key(x>h.x+h.w*.6?'ArrowRight':'ArrowLeft')}if(e.pointerType=='mouse'||same)return key('Enter');draw()}else{const [x,y]=pos(e);if(mode=='game'&&x>=L.tx[0]&&y>=L.tx[1]&&y<L.tx[1]+L.tx[3]*L.tp)key(' ')}});
+cv.addEventListener('wheel',e=>{if(mode!='boot'&&stack.length){e.preventDefault();const M=cur();M.i=clamp(M.i+Math.sign(e.deltaY),0,items().length-1);draw()}},{passive:false});
+$('#cl').onclick=()=>$('#dlg').close();$('#cp').onclick=()=>{const t=$('#code');t.select();navigator.clipboard?.writeText(t.value).then(()=>$('#io').textContent='A vágólapon van.').catch(()=>$('#io').textContent='Kijelöltem, másold ki Ctrl+C-vel.')};
+$('#ld').onclick=()=>{try{const o=dec($('#code').value);if(o.v!==1||!o.need||!o.car||!LOCS[o.loc])throw 0;S=o;save();$('#dlg').close();enter()}catch{$('#io').textContent='Ez a kód hibás vagy hiányos.'}};
+addEventListener('resize',()=>{layout();if(mode=='title')titlePic();draw()});
+function start(d){layout();if(d&&d.v===1){S=d;enter()}else if(matchMedia('(prefers-reduced-motion:reduce)').matches){mode='title';titleMenu()}else{const t=setInterval(()=>{if(mode!='boot')return clearInterval(t);bootN++;if(bootN>7){clearInterval(t);mode='title';titleMenu()}else draw()},260);draw()}cv.focus({preventScroll:true})}
+try{window.claude?.hot?.snapshot?.(()=>mode=='game'?S:null)}catch{}
+if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data);
+if(location.hash=='#dev')window.__g={get S(){return S},set S(v){S=v},get stack(){return stack},items,key,go,enter,after,draw,refreshPic,get L(){return L}};
+}
+</script></body></html>
