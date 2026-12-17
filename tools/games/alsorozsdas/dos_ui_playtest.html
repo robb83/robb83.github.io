@@ -834,8 +834,8 @@ function draw(){g.fillStyle='#000';g.fillRect(0,0,L.W,L.H);const p=L.port;
  menu(L.mn[0],L.mn[1],L.mn[2],L.mp,L.mw);
  if(!p){frame(18,134,272,252);frame(302,134,322,252)}
  flip()}
-let hit=[],textLen=0;
-function menu(x,y,rows,mp,mw){const M=cur(),I=items();hit=[];if(M.title){put(x,y,M.title.slice(0,Math.floor(mw/8)),PAL.cy);y+=mp;rows--}if(M.i<M.top)M.top=M.i;if(M.i>=M.top+rows)M.top=M.i-rows+1;M.top=clamp(M.top,0,Math.max(0,I.length-rows));const max=Math.floor(mw/8);
+let hit=[],textLen=0,mRows=1,hitTop=0;
+function menu(x,y,rows,mp,mw){const M=cur(),I=items();hit=[];if(M.title){put(x,y,M.title.slice(0,Math.floor(mw/8)),PAL.cy);y+=mp;rows--}if(M.i<M.top)M.top=M.i;if(M.i>=M.top+rows)M.top=M.i-rows+1;M.top=clamp(M.top,0,Math.max(0,I.length-rows));mRows=rows;hitTop=M.top;const max=Math.floor(mw/8);
  I.slice(M.top,M.top+rows).forEach((t,k)=>{const i=M.top+k,Y=y+k*mp;if(i==M.i){g.fillStyle=PAL.sel;g.fillRect(x-3,Y-3,mw+6,mp-1)}let s=t.l;if(s.length>max)s=s.endsWith('▸')?s.slice(0,max-2)+' ▸':s.slice(0,max-1)+'.';put(x,Y,s,t.off?PAL.gy:t.c||PAL.yl);hit.push({i,x:x-3,y:Y-3,w:mw+6,h:mp})});
  if(M.top)put(x+mw+4,y,'^',PAL.cy);if(M.top+rows<I.length)put(x+mw+4,y+(rows-1)*mp,'v',PAL.cy)}
 let srT='';function flip(){vis.imageSmoothingEnabled=false;vis.drawImage(buf,0,0,cv.width,cv.height);if(mode!='boot'&&stack.length){const I=items()[cur().i],t=(mode=='game'?text.map(x=>x.t).join(' ')+' ':'')+(I?`Kijelölve: ${I.l.replace('▸','almenü')}. ${I.off||I.d||''}`:'');if(t!=srT){srT=t;$('#sr').textContent=t}}}
@@ -860,7 +860,14 @@ const inMenu=e=>{const [x,y]=pos(e);if(mode=='title')return hit.some(h=>x>=h.x-2
 for(const t of ['contextmenu','auxclick'])cv.addEventListener(t,e=>e.preventDefault());
 cv.addEventListener('mousedown',e=>{if(e.button==1)e.preventDefault()}); // no autoscroll on middle click
 cv.addEventListener('pointerup',e=>{if(mode=='boot')return key('Enter');if(e.button==1||e.button==2){if(stack.length&&inMenu(e))back();return}if(e.button>2)return;const h=at2(e);if(h){const same=cur().i==h.i;cur().i=h.i;const t=items()[h.i];if(t?.num){const [x]=pos(e);return key(x>h.x+h.w*.6?'ArrowRight':'ArrowLeft')}if(e.pointerType=='mouse'||same)return key('Enter');draw()}else{const [x,y]=pos(e);if(mode=='game'&&x>=L.tx[0]&&y>=L.tx[1]&&y<L.tx[1]+L.tx[3]*L.tp)key(' ')}});
-cv.addEventListener('wheel',e=>{if(mode!='boot'&&stack.length){e.preventDefault();const M=cur();M.i=clamp(M.i+Math.sign(e.deltaY),0,items().length-1);draw()}},{passive:false});
+// Wheel: long menus scroll as a view and the row under the pointer becomes selected; menus that
+// fit ignore the wheel so it never fights with hovering; over the text window it scrolls the text. Deltas are accumulated so touchpads stay smooth.
+let wAcc=0;const inText=e=>{const [x,y]=pos(e);return mode=='game'&&x>=L.tx[0]-6&&y>=L.tx[1]-9&&y<L.tx[1]+L.tx[3]*L.tp+6&&!inMenu(e)};
+cv.addEventListener('wheel',e=>{e.preventDefault();if(mode=='boot'||!stack.length)return;const d=e.deltaY*(e.deltaMode==1?33:e.deltaMode==2?400:1);if(d*wAcc<0)wAcc=0;wAcc+=d;
+ const M=cur(),n=items().length,txt=inText(e),long=n>mRows;if(!txt&&!long){wAcc=0;return}const k=Math.trunc(wAcc/40);if(!k)return;wAcc-=k*40;
+ if(txt)tTop=clamp(tTop+k,0,Math.max(0,textLen-L.tx[3]));
+ else{M.top=clamp(M.top+k,0,n-mRows);const h=at2(e),row=h?h.i-hitTop:-1;M.i=row>=0?M.top+row:clamp(M.i,M.top,M.top+mRows-1)}
+ draw()},{passive:false});
 $('#cl').onclick=()=>$('#dlg').close();$('#cp').onclick=()=>{const t=$('#code');t.select();navigator.clipboard?.writeText(t.value).then(()=>$('#io').textContent='A vágólapon van.').catch(()=>$('#io').textContent='Kijelöltem, másold ki Ctrl+C-vel.')};
 $('#ld').onclick=()=>{try{const o=dec($('#code').value);if(o.v!==1||!o.need||!o.car||!LOCS[o.loc])throw 0;S=o;save();$('#dlg').close();enter()}catch{$('#io').textContent='Ez a kód hibás vagy hiányos.'}};
 addEventListener('resize',()=>{layout();if(mode=='title')titlePic();draw()});
